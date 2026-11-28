@@ -39,13 +39,23 @@ can make the browser ask for these addresses, but it cannot know the key, and a 
 browser marks as coming from another website is refused before the key is read. data.json is
 refused the same way.
 
-One more thing runs while data.json is built: for an add-on that is activated and whose
-definition in the add-on list carries a "bridge" entry, {"script": <path inside the installed
-plugin's folder>, "args": [...]}, the server runs that one script with its own Python (-I -B),
-no shell, no window, a 4 second limit, the argument "{business_folder}" replaced by the
-registered folder. The first line it prints is the add-on's page address, taken only when it is
-an http://127.0.0.1:<port>/ address. Any other output, an error or a timeout gives no address.
-The answer, address or none, is kept for 30 seconds per folder and add-on.
+One more thing runs while data.json is built, for an add-on that is activated, and only one
+command per add-on:
+
+  - The card. When the installed add-on ships home/card.json, {"schema": 1, "command":
+    {"script": <path inside the installed plugin's own folder>, "args": [...]}}, the server runs
+    that one script. It prints one JSON document, the add-on's projects (see clean_card). Every
+    project is checked again here: a folder holding job.json inside the registered business
+    folder, and page addresses that are http://127.0.0.1:<port>/ addresses only. The checked
+    card goes to the page as addon_pages[<id>].card.
+  - The bridge, for an add-on that ships no card file (every construction release before the
+    card), or whose card file is broken or whose command gave no card: the definition in the
+    add-on list carries a "bridge" entry of the same shape, and the first line its script prints
+    is the add-on's page address, taken only when it is an http://127.0.0.1:<port>/ address.
+
+Either script runs with the server's own Python (-I -B), no shell, no window, a 4 second limit,
+in the plugin's own folder, the argument "{business_folder}" replaced by the registered folder. Any other output, an error or a timeout gives nothing. Each answer, card,
+address or none, is kept for 30 seconds per folder and add-on.
 
 Its own files live in ~/.merlin/home/ only: the secret (secret), the registered folders
 (folders.json), the running server (server.json), the two settings (settings.json) and a log
@@ -115,6 +125,9 @@ BRIDGE_WAIT = 4.0     # seconds an add-on's command may run
 BRIDGE_KEEP = 30.0    # seconds its answer is kept
 BRIDGE_LINE = re.compile(r"^http://127\.0\.0\.1:(\d{1,5})/[^\s\"'<>\\`]*$")
 BUSINESS_ARG = "{business_folder}"
+CARD_FILE = ("home", "card.json")   # an add-on's card file, inside its own install folder
+CARD_BYTES = 1024 * 1024           # the most a card command may print
+CARD_MAX = 200                     # projects taken from one card
 NO_WINDOW = 0x08000000                     # Windows: start with no console window
 
 TYPES = {
@@ -254,7 +267,7 @@ def read_json(path):
     try:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError, MemoryError):
         return None
 
 
@@ -681,25 +694,196 @@ def bridge_command(definition, plugin_dir, business):
     return [sys.executable, "-I", "-B", target] + [business if a == BUSINESS_ARG else a for a in args]
 
 
-def run_bridge(argv, cwd):
-    """The first line the command prints, when it is a page address on this computer, else None."""
+def child_env():
+    """The add-on command's environment: this one, minus the test switch."""
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.pop("MERLIN_HOME_OPEN_RECORD", None)
+    return env
+
+
+def run_command(argv, cwd):
+    """What the command prints (bytes, at most CARD_BYTES), or None when it fails, prints more than
+    CARD_BYTES or runs past BRIDGE_WAIT. Its output is read in pieces with a cap, never whole: past
+    the cap, or past the time, reading stops and the command is ended."""
     try:
-        r = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=BRIDGE_WAIT, **child_kw())
+        proc = subprocess.Popen(argv, cwd=cwd, env=child_env(), stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, **child_kw())
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
-    if r.returncode != 0:
+    box = {"parts": [], "size": 0, "over": False}
+
+    def read():
+        try:
+            while True:
+                chunk = proc.stdout.read1(65536) if hasattr(proc.stdout, "read1") else proc.stdout.read(65536)
+                if not chunk:
+                    return
+                box["size"] += len(chunk)
+                if box["size"] > CARD_BYTES:
+                    box["over"] = True
+                    return
+                box["parts"].append(chunk)
+        except (OSError, ValueError):
+            box["over"] = True
+
+    t = threading.Thread(target=read)
+    t.daemon = True
+    t.start()
+    end = time.monotonic() + BRIDGE_WAIT
+    t.join(BRIDGE_WAIT)
+    done = not t.is_alive() and not box["over"]
+    code = None
+    if done:
+        try:
+            code = proc.wait(max(0.1, end - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            done = False
+    if not done:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    # A process the command started may still hold the pipe open. Closing the pipe here would wait
+    # for the reader's blocked read, and so for that process. The pipe is closed only once the
+    # reader has ended; otherwise the reader, a daemon thread, keeps it and ends when the pipe does.
+    if not t.is_alive():
+        try:
+            proc.stdout.close()
+        except OSError:
+            pass
+    try:
+        proc.wait(0.5)
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+    if not done or code != 0:
         return None
-    line = r.stdout.decode("utf-8", "replace").split("\n", 1)[0].strip()
-    if len(line) > 2000:
+    return b"".join(box["parts"])
+
+
+def local_address(line):
+    """line, when it is a page address on this computer (http://127.0.0.1:<port>/...), else None."""
+    if not isinstance(line, str) or len(line) > 2000:
         return None
     m = BRIDGE_LINE.match(line)
     if not m or not 1 <= int(m.group(1)) <= 65535:
         return None
     return line
+
+
+def run_bridge(argv, cwd):
+    """The first line the command prints, when it is a page address on this computer, else None."""
+    out = run_command(argv, cwd)
+    if out is None:
+        return None
+    return local_address(out.decode("utf-8", "replace").split("\n", 1)[0].strip())
+
+
+def card_command(plugin_dir, business):
+    """The argument list of the one command an installed add-on's home/card.json names, or None
+    when the add-on ships no card file or the file is broken: not JSON, no command, a script that
+    is not a regular file inside the plugin's own install folder, arguments that are not strings."""
+    if not plugin_dir:
+        return None
+    path = file_inside(plugin_dir, CARD_FILE)
+    if not path:
+        return None
+    try:
+        if os.path.getsize(path) > 65536:
+            return None
+    except OSError:
+        return None
+    doc = read_json(path)
+    if not isinstance(doc, dict) or doc.get("schema") != 1:
+        return None
+    return bridge_command({"bridge": doc.get("command")}, plugin_dir, business)
+
+
+def run_card(argv, cwd):
+    """The add-on's card, the JSON document its command prints, or None."""
+    out = run_command(argv, cwd)
+    if out is None:
+        return None
+    try:
+        doc = json.loads(out.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+FIELD_APP_ACTION = "__open-field-app"
+FIELD_APP_PATH = re.compile(r"^/[bj]/[^/?#]+/(?:[^?#]*/)?" + FIELD_APP_ACTION + "$")
+
+
+def card_addresses(p, origin):
+    """A card project's two addresses, checked against each other: the dashboard must be on the
+    card's one origin, and the field app button must be that dashboard server's own field app
+    action, the dashboard's folder address plus /__open-field-app on the same origin."""
+    dash = local_address(p.get("dashboard"))
+    if dash and urlsplit(dash).netloc != origin:
+        dash = None
+    fa = local_address(p.get("field_app"))
+    if fa:
+        u = urlsplit(fa)
+        ok = bool(FIELD_APP_PATH.match(u.path)) and u.netloc == origin
+        if ok and dash:
+            ok = u.path == urlsplit(dash).path.rsplit("/", 1)[0] + "/" + FIELD_APP_ACTION
+        if not ok:
+            fa = None
+    return {"dashboard": dash, "field_app": fa}
+
+
+def clean_card(doc, business, home):
+    """The checked construction card for the page, or None when the command gave no usable card.
+    Nothing in the command's answer is trusted: each project must be a folder holding the marker
+    file inside the business folder, every address must be a page address on this computer, and
+    the counts are capped. The page id and status line come from the home's own reading."""
+    if not isinstance(doc, dict) or doc.get("schema") != 1 or not isinstance(doc.get("projects"), list):
+        return None
+    biz = real_path(business)
+    known = {}
+    for r in list(home.get("projects") or []) + list((home.get("construction_projects") or {}).get("items") or []):
+        if isinstance(r, dict) and isinstance(r.get("path"), str):
+            known.setdefault(real_path(r["path"]), r)
+    pd = home_data()
+    out, seen = [], set()
+    # Every address in one card comes from the add-on's one dashboard server: the first dashboard
+    # address sets its origin (the first field app address when no dashboard is built), and an
+    # address on another origin is dropped.
+    origin = None
+    for key in ("dashboard", "field_app"):
+        for p in doc["projects"][:CARD_MAX]:
+            d = local_address(p.get(key)) if isinstance(p, dict) else None
+            if d:
+                origin = urlsplit(d).netloc
+                break
+        if origin:
+            break
+    for p in doc["projects"][:CARD_MAX]:
+        if not isinstance(p, dict) or not isinstance(p.get("folder"), str) or "\x00" in p["folder"]:
+            continue
+        folder = real_path(p["folder"])
+        if same_path(folder, biz) or not inside(biz, folder) or not os.path.isdir(folder):
+            continue
+        if not os.path.isfile(os.path.join(folder, "job.json")):
+            continue
+        pid = pd.page_id(folder)
+        if pid in seen:
+            continue
+        seen.add(pid)
+        name = p.get("name")
+        name = name.strip()[:200] if isinstance(name, str) and name.strip() else os.path.basename(folder)
+        stage = p.get("stage")
+        stage = stage.strip()[:80] if isinstance(stage, str) and stage.strip() else None
+        needs = p.get("needs_you")
+        needs = needs if isinstance(needs, int) and not isinstance(needs, bool) and 0 <= needs <= 100000 else None
+        mine = known.get(folder) or {}
+        status = (mine.get("continuity") or {}).get("status") if isinstance(mine.get("continuity"), dict) else None
+        out.append({"id": pid, "name": name, "path": folder, "rel": "/".join(rel_parts(biz, folder)),
+                    "stage": stage, "needs_you": needs, "status": status if isinstance(status, str) else None,
+                    **card_addresses(p, origin)})
+    return {"projects": out, "count": len(out), "truncated": doc.get("truncated") is True,
+            "timed_out": doc.get("timed_out") is True}
 
 
 class BridgeCache:
@@ -910,10 +1094,12 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(aid, str):
                 continue
             d = defs.get(aid, {})
-            url = None
+            url = card = None
             if a.get("state") == "activated":
-                url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
-            pages[aid] = {"state": a.get("state"), "url": url,
+                card = self.server.bridge.get((fid, aid, "card"), lambda: self.card_of(a, business, home))
+                if card is None:  # no card file, a broken one, or a command that gave no card
+                    url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
+            pages[aid] = {"state": a.get("state"), "url": url, "card": card,
                           "sample": sample_address(fid, aid, d, samples_root)}
         actions = {}
         for act, key_name in ACTION_NAMES.items():
@@ -923,6 +1109,13 @@ class Handler(BaseHTTPRequestHandler):
         doc = {"home": home, "settings": read_settings(), "actions": actions, "addon_pages": pages}
         body = json.dumps(doc, ensure_ascii=False).encode("utf-8")
         self.answer(200, body, "application/json; charset=utf-8")
+
+    def card_of(self, addon, business, home):
+        plugin_dir = install_folder(addon.get("plugin"), business)
+        argv = card_command(plugin_dir, business)
+        if not argv:
+            return None
+        return clean_card(self.server.run_card(argv, plugin_dir), business, home)
 
     def bridge_url(self, definition, addon, business):
         plugin_dir = install_folder(addon.get("plugin"), business)
@@ -1005,6 +1198,7 @@ class Server(ThreadingHTTPServer):
         self.open_url = open_url
         self.open_folder = open_folder
         self.run_bridge = run_bridge
+        self.run_card = run_card
         self.last = time.time()
 
     def addons_file(self):

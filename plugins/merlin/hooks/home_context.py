@@ -17,13 +17,21 @@ folder holding job.json, which the home shows as a plain project card), it:
      answering: on Projects for the business or HQ folder, on the project's own page for a
      project folder.
 
+In a construction folder (one holding job.json, construction/settings.json or Jobs.html, or a
+folder inside a job.json folder) while the construction add-on is installed and switched on, it
+opens the home only when that add-on ships home/card.json: one project's folder opens that
+project's dashboard inside the home (#construction/<page id>), a business or HQ folder with no
+regular projects opens on Construction, one with regular projects too on Projects. Its text then
+also tells Claude not to open the add-on's own dashboard address, which the add-on's hook gives
+as the fallback. An add-on release with no card file keeps it quiet there.
+
 It prints nothing and starts no server: on a resume or a compaction; when Merlin is not set
 up or its business folder is read-only or cannot be reached; when the off switch exists
 (home/off in Merlin's run-state folder: live/state/ in the HQ folder, state/ in an older flat
-install); in a construction folder (one holding job.json, construction/settings.json or
-Jobs.html), or a folder inside one, while the construction add-on is installed and switched
-on; outside the business folder; in a folder inside it that is neither a listed project nor a
-construction folder; and on any failure.
+install); in a construction folder as above while the add-on ships no card, or while its own
+"stop opening the dashboard" switch (construction/dashboard-off) is on; outside the
+business folder; in a folder inside it that is neither a listed project nor a construction
+folder; and on any failure.
 
 It never writes in a business folder. Its own files are the home server's, in
 ~/.merlin/home/ only. Everything it does fits a 4 second budget counted from its start. Each
@@ -34,7 +42,9 @@ budget it prints nothing and exits 0. Its text stays at or under 2,000 character
 The home skill runs it as a command too:
 
     home_context.py address "<folder>"   registers, makes sure the server runs, prints the
-                                         address to open; works with the off switch present
+                                         address to open; works with the off switch present.
+                                         With --page construction after the folder, the
+                                         address opens on the Construction page
     home_context.py off "<folder>"       creates the off switch file (the only write this
                                          file ever makes in a business folder)
     home_context.py on "<folder>"        removes it
@@ -314,13 +324,14 @@ def job_folder(biz, c):
     return None
 
 
-def construction_quiet(folder, info, job=False):
-    """True when FOLDER is a construction folder (or, with job, sits in one) and that add-on is
-    installed and switched on here. With no add-on list, no add-on is known and this is never True."""
+def construction_addon(folder, info, job=False):
+    """The add-on row when FOLDER is a construction folder (or, with job, sits in one) and that
+    add-on is installed and switched on here, else None. With no add-on list, no add-on is known
+    and this is never a row."""
     hd = data_mod()
     rows, _found = hd.read_addon_list(addons_file())
     if not rows:
-        return False
+        return None
     states = hd.addon_states(rows, hd.read_plugins(info["business"]), set())
     for a in states:
         if a.get("state") != "activated":
@@ -330,11 +341,96 @@ def construction_quiet(folder, info, job=False):
             marks.append(a["marker"])
         if a.get("id") == "construction":
             if job:
-                return True
+                return a
             marks += [os.path.join("construction", "settings.json"), "Jobs.html"]
         if any(os.path.isfile(os.path.join(folder, m)) for m in marks):
+            return a
+    return None
+
+
+def ships_card(addon, info):
+    """True when the installed add-on ships a usable home/card.json: the home then draws its own
+    page of project cards. An add-on release without one (construction up to 1.11.0) is not
+    asked: the home stays quiet in its folders and the add-on's own hook opens its dashboard."""
+    hs = serve_mod()
+    plugin = addon.get("plugin")
+    folder = hs.install_folder(plugin, info["business"]) if isinstance(plugin, str) else None
+    return bool(folder and hs.card_command(folder, info["business"]))
+
+
+def regular_projects(info):
+    """The listed projects that are not construction projects (no job.json in the folder)."""
+    _name, projects, _text = data_mod().read_manifest(info["manifest"])
+    base = os.path.split(info["manifest"])[0]
+    biz = info["business"]
+    out = []
+    for pname, ppath in projects:
+        path = real(os.path.join(base, ppath) if ppath else os.path.join(biz, pname))
+        if path == biz or not inside(biz, path):
+            continue
+        if not os.path.isfile(os.path.join(path, JOB_MARKER)):
+            out.append(pname)
+    return out
+
+
+def listed_job_folder(folder, info):
+    """The folder of the listed project FOLDER is or sits in, when that folder holds job.json
+    (a construction project made through project setup), else None."""
+    c = real(folder)
+    biz = info["business"]
+    _name, projects, _text = data_mod().read_manifest(info["manifest"])
+    base = os.path.split(info["manifest"])[0]
+    best = None
+    for pname, ppath in projects:
+        path = real(os.path.join(base, ppath) if ppath else os.path.join(biz, pname))
+        if path == biz or not inside(biz, path):
+            continue
+        if inside(path, c) and (best is None or len(path) > len(best)):
+            best = path
+    return best if best and os.path.isfile(os.path.join(best, JOB_MARKER)) else None
+
+
+DASHBOARD_OFF = os.path.join("construction", "dashboard-off")
+
+
+def dashboard_off(folder, info):
+    """True when the construction add-on's own "stop opening the dashboard" switch is on: the file
+    construction/dashboard-off in FOLDER or a folder above it, up to the business folder. Nothing
+    opens by itself then, the home included, as before the home showed construction projects."""
+    d, biz = real(folder), info["business"]
+    while inside(biz, d):
+        if os.path.isfile(os.path.join(d, DASHBOARD_OFF)):
             return True
+        if d == biz:
+            return False
+        up = os.path.dirname(d)
+        if up == d:
+            return False
+        d = up
     return False
+
+
+def construction_page(folder, info, where, project, addon, listed_job=None):
+    """Where the home opens in a construction folder the add-on claims, when that add-on ships a
+    card: (where, project, fragment). One construction project's folder (or a folder inside one)
+    opens that project's dashboard inside the home, "#<add-on id>/<page id>", the id the home
+    gives that project's card; the home shows its Construction list when that project is not
+    among its cards. A builder's business or HQ folder with no regular projects opens on
+    Construction; one with regular projects too opens on Projects. Any other folder opens where
+    it would without the add-on."""
+    c = real(folder)
+    aid = addon.get("id") if isinstance(addon.get("id"), str) and addon["id"] else "construction"
+    if where == "job":
+        job = job_folder(info["business"], c)
+    elif listed_job:
+        job = listed_job
+    else:
+        job = c if os.path.isfile(os.path.join(c, JOB_MARKER)) else None
+    if job:
+        return "con_project", clean_name(os.path.basename(job)), "#%s/%s" % (aid, data_mod().page_id(job))
+    if where in ("business", "hq") and not regular_projects(info):
+        return "con_" + where, None, "#" + quote(aid, safe=FRAGMENT_SAFE)
+    return where, project, None
 
 
 # ---------------------------------------------------------------- the server
@@ -349,6 +445,11 @@ def start_server(argv):
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env.pop(NO_START_VAR, None)
+    # The hook runs with base Merlin's folder named in the plugin root variables. The server runs an
+    # add-on's own command, which finds its files from those variables when they are set, so the
+    # server does not keep base Merlin's value.
+    env.pop("CLAUDE_PLUGIN_ROOT", None)
+    env.pop("PLUGIN_ROOT", None)
     kw["env"] = env
     return subprocess.Popen(argv, **kw)
 
@@ -469,21 +570,31 @@ TAIL = ("Never open the home in another browser or another app. If the pane cann
         "and say nothing about it.")
 
 
-def home_text(where, biz, project, addr):
-    if where in ("project", "job"):
+# In a construction folder the construction add-on's own note also gives a dashboard address, worded
+# as the fallback for a chat whose notes hold no Merlin home address. This line settles it from this side.
+ONE_PAGE = ("The start-up notes may also give a Merlin for Construction dashboard address. Do not open it, or any "
+            "other page from that note: the Merlin home shows those dashboards inside it. Open only the Merlin home.")
+
+
+def home_text(where, biz, project, addr, construction=False):
+    if where == "con_project":
+        head = ('Merlin home. This chat is open on the construction project "%s" in the business folder "%s". '
+                "The Merlin home opens on that project's dashboard, inside the home." % (project, biz))
+    elif where in ("project", "job"):
         head = ('Merlin home. This chat is open on the project "%s" in the business folder "%s". '
                 "The Merlin home opens on that project's page." % (project, biz))
-    elif where == "hq":
+    elif where in ("hq", "con_hq"):
         head = ('Merlin home. This chat is open on Merlin\'s HQ folder for "%s". '
-                "The Merlin home opens on its Projects page." % biz)
+                "The Merlin home opens on its %s page." % (biz, "Construction" if where == "con_hq" else "Projects"))
     else:
         head = ('Merlin home. This chat is open on the business folder "%s". '
-                "The Merlin home opens on its Projects page." % biz)
+                "The Merlin home opens on its %s page." % (biz, "Construction" if where == "con_business" else "Projects"))
     steps = [PANE, "Open that address in the browser pane.",
              "Leave the home open and answer the message. Mention the home in one short line at most, or not at all."]
     return "\n".join([head, "Its address: " + addr, "Before you answer the first message in this chat, whatever it says:"]
                      + ["%d. %s" % (i + 1, s) for i, s in enumerate(steps)]
-                     + ["Do this once per chat. The home reads the business folder each time it loads.", OWN, TAIL])
+                     + ["Do this once per chat. The home reads the business folder each time it loads."]
+                     + ([ONE_PAGE] if construction else []) + [OWN, TAIL])
 
 
 # ---------------------------------------------------------------- the hook run
@@ -507,18 +618,27 @@ def read_event():
 
 
 def look(folder, raw):
-    """Every read in the business folder for one hook run: (info, where, project, quiet?)."""
+    """Every read in the business folder for one hook run: (info, where, project, business name
+    or None to stay quiet, fragment or None). A fragment, "" included, marks a construction
+    folder the add-on claims."""
     info = business_info(raw)
     if info["state"] != "ready":
-        return info, None, None, None
+        return info, None, None, None, None
     where, project = place(folder, info)
     if where in ("outside", "other"):
-        return info, where, None, None
+        return info, where, None, None, None
     if os.path.exists(off_switch(info)):
-        return info, "off", None, None
-    if construction_quiet(folder, info, job=where == "job"):
-        return info, "construction", None, None
-    return info, where, project, business_name(info)
+        return info, "off", None, None, None
+    listed_job = listed_job_folder(folder, info) if where == "project" else None
+    addon = construction_addon(folder, info, job=where == "job" or listed_job is not None)
+    fragment = None
+    if addon is not None:
+        if not ships_card(addon, info) or dashboard_off(folder, info):
+            return info, "construction", None, None, None
+        where, project, fragment = construction_page(folder, info, where, project, addon, listed_job)
+        if fragment is None:
+            fragment = "#project/" + quote(project, safe=FRAGMENT_SAFE) if where == "project" else ""
+    return info, where, project, business_name(info), fragment
 
 
 def run(raw, budget):
@@ -538,7 +658,7 @@ def run(raw, budget):
     if not os.path.isdir(cwd):
         cwd = os.getcwd()
     try:
-        info, where, project, biz = budget.call(look, cwd, configured_folder())
+        info, where, project, biz, fragment = budget.call(look, cwd, configured_folder())
     except OutOfTime:
         TRACE["out"] = "out_of_time"
         return None
@@ -559,7 +679,11 @@ def run(raw, budget):
     TRACE["out"], TRACE["port"] = out, port
     if not port:
         return None
-    text = home_text(where, biz, project, page_address(port, fid, project if where in ("project", "job") else None))
+    if fragment is None:
+        addr = page_address(port, fid, project if where in ("project", "job") else None)
+    else:
+        addr = serve_mod().home_address(port, fid) + fragment
+    text = home_text(where, biz, project, addr, construction=fragment is not None)
     if len(text) > MAX_CHARS:
         TRACE["out"] = "too_long"
         return None
@@ -624,16 +748,26 @@ def command_business(folder):
     raise Refusal(info["why"])
 
 
-def address_cmd(folder):
+def address_cmd(folder, page=None):
     budget = Budget(CMD_BUDGET)
     info = command_business(folder)
     where, project = place(folder, info) if folder and os.path.isdir(folder) else ("business", None)
+    fragment = None
+    if page == "construction":
+        fragment = "#construction"
+    elif where not in ("outside", "other") and folder and os.path.isdir(folder):
+        listed_job = listed_job_folder(folder, info) if where == "project" else None
+        addon = construction_addon(folder, info, job=where == "job" or listed_job is not None)
+        if addon is not None and ships_card(addon, info):
+            where, project, fragment = construction_page(folder, info, where, project, addon, listed_job)
     hs = serve_mod()
     secret = hs.ensure_secret()
     fid = hs.register(info["business"])
     port, out = ensure_server(secret, budget, CMD_START_WAIT)
     if not port:
         raise Refusal("the home server did not start on this computer (%s)" % out.replace("_", " "))
+    if fragment:
+        return hs.home_address(port, fid) + fragment
     return page_address(port, fid, project if where in ("project", "job") else None)
 
 
@@ -700,18 +834,24 @@ def command_main(args):
         except (AttributeError, ValueError):
             pass
     mode, rest = args[0], args[1:]
-    usage = 'usage: home_context.py address|off|on "<folder>", or home_context.py stop'
+    usage = ('usage: home_context.py address "<folder>" [--page construction], '
+             'home_context.py off|on "<folder>", or home_context.py stop')
     try:
         if mode == "stop":
             if rest:
                 raise Refusal(usage)
             print(stop_cmd())
             return 0
+        page = None
+        if mode == "address" and len(rest) == 3 and rest[1] == "--page":
+            page, rest = rest[2], rest[:1]
+            if page != "construction":
+                raise Refusal(usage)
         if len(rest) != 1 or not rest[0].strip():
             raise Refusal(usage)
         folder = real(os.path.expanduser(rest[0]))
         if mode == "address":
-            print(address_cmd(folder))
+            print(address_cmd(folder, page))
         else:
             print(switch_cmd(folder, mode == "off"))
         return 0

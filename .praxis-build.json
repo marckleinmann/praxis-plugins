@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.4.0",
-      "hash": "e1d50c3a7e2dbecca86b435fafe141de33b5ca474875006eaf28da3bd1f0f520",
+      "version": "1.5.0",
+      "hash": "05e979f5573244bb7edbf91a745b7414d0ded39d8920c2d7b55bff9ea98c3d00",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,12 +30,12 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "bb68c56af864b5e35c5721656c6373793bf78d5f8e6b6fa2a74553cf8d553cb8",
-        ".codex-plugin/plugin.json": "c9850c0ebb6ce7e14b9740631b9ff21b070a23d8a3bd60b3a74130ec6ffbad97",
+        ".claude-plugin/plugin.json": "be75f3bbc7392f00819bb1dbc887c53e528581ea8f7cb0b55ea2ac0c2a21acdb",
+        ".codex-plugin/plugin.json": "ad10be1a0878ed6219dc2d6237bf1881cde240ef7f522840648a885909246e1e",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
-        "hooks/home_context.py": "daa311f6a5c66e7d261558368f8373766f76cf91a171d65d55a25afb95284516",
+        "hooks/home_context.py": "1b14396dea1dd65db0f4b252f0f15f60b17b8d0c967f556bfc1d0d64a96809dd",
         "hooks/hooks.json": "c3b7240495c26b08c33589e3997bf3a20646e4a7abd3ddc9661f2d8386b91e89",
         "hooks/session-start.sh": "ef1a5761652542c820c5e30b6ecec9f4bad6c1ce219b5ad87844a4a83eb79f5a",
         "lib/engine/triage-tasks/claim_id.py": "912c0eda9c100046a30e27b64661cf04119574748f4e8066d0918619ec1de3d5",
@@ -60,17 +60,17 @@
         "skills/draft-email/SKILL.md": "b14d16c1eef25f34307572f48abaddf5a3615a8b61e651b72bbdf9d3c8e05f9d",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
-        "skills/home/SKILL.md": "c44aebca44464f6b060b9a00e69604d9d9aa4fbb83fa5b288a0269de8f152e2b",
+        "skills/home/SKILL.md": "a5b755b6af2ba4be38235f13d784a57f344c190aab4f8ad7a084317bf1a06a49",
         "skills/home/addons/addons.json": "f2096d053cc9d63ad1cfa4fa9dbf20c9ffe1385c935a2dea09805d950b7f1918",
-        "skills/home/addons/samples/construction/index.html": "ee4ce631cda925630739288157dce096c296a6038e3206ee79a5c87c7f556c15",
-        "skills/home/home_data.py": "98bed7d4b47ce5c3b5632dbb39f59d72fedfadcff80535df384daf7f408cfc51",
-        "skills/home/home_serve.py": "efc136eb7b53a13a186c5452cff78acb9c0a4618c6d34fb6d1439154fb261131",
+        "skills/home/addons/samples/construction/index.html": "b279428cddabbbf3a47ee96621569c895110c6b60e3f2c809916d18520e56441",
+        "skills/home/home_data.py": "84239569260a6fa089c20f4c646b2265253cda90ade250be9c6a4be712b81b1e",
+        "skills/home/home_serve.py": "1997575b86033cc4b47a8ba30d5164bfc115311a20d4f38a58850bce838a5d0d",
         "skills/home/shell/fonts-OFL.txt": "286418f62f6f92420d043158f6dce1e8a67b4239d1f07ed6fe7d34557a902541",
         "skills/home/shell/fonts.css": "d0bb0a2cc0d278b8703ab3cccf4fda875ea591815a8e228b42842c4bc85a9de9",
         "skills/home/shell/framed.js": "17028292d7d5ee11aa7c0678b881fee0d73bdf141dc6781b905f2df120f5e955",
         "skills/home/shell/home.css": "6aac71096389629ea73741ec3597da8ee216b1181a94a2855f337e67a4b4955a",
         "skills/home/shell/home.html": "da7014d7e0e6d117bac9e7f78f81ce2096f9087c5a750d5f0416c5433347b290",
-        "skills/home/shell/home.js": "0118dda6fba74caeb3ed613aed264bf3ebdfce5efbc07bec7f8f697853cdb59e",
+        "skills/home/shell/home.js": "e2532941e7463799c66dd90ac210d2a14a06651d4118d33357287f74686cf74c",
         "skills/home/shell/merlin-logo-master-dark.svg": "479521b3914d83bf226b0b74a3a021ff0369b2d3013089285cee28ba45759b80",
         "skills/home/shell/merlin-logo-master-light.svg": "484b34bd72541f93e2be2f2ce0b1ed58ba0289e54e5805db88aef1b8dfea4e0d",
         "skills/meeting-dissect/SKILL.md": "c105fcc08aa443b0d3390d92e6802288d8ad2a6617db5b6028e86599a50d8038",
@@ -84,7 +84,7 @@
         "skills/project-from-folder/SKILL.md": "39dc8b5d77bba9c08af01d0de9c74ffeb8a94c55b989114e6fbef37188dff269",
         "skills/project-from-folder/scripts/inventory.py": "36eca48429c7efc3b80f26a4a75dcbc756c4d84472672029f31d1e21b1e69d19",
         "skills/project-from-folder/scripts/write_project.py": "17ab2a5b22093e9cd3a07bf9dc01d46720331ee917c2672e325ac923977fdc31",
-        "skills/project-setup/SKILL.md": "661fc89246902f1385338435607bae03e8b15b4c8f2dc8d0fc9258238e84a882",
+        "skills/project-setup/SKILL.md": "3a19941d9f710e53c90293d5e3fd7bf586e974a9ef25fa4ac6f4492d36ed3e43",
         "skills/project-setup/scripts/adopt.py": "e64bfd171790df26e2bd7f26952b9b2284c13249bf6ea9ae9611953ae78806bb",
         "skills/project-setup/scripts/copy_in.py": "239b67161eff2740305b17c60166e5b86ee47f197958f422b8df972eedd1117d",
         "skills/rules/SKILL.md": "492faceb0f608933e4f1586d3a75fd7726162a98efa3129eb3d6957a6b988498",
@@ -100,15 +100,15 @@
       }
     },
     "praxis-connect": {
-      "version": "1.1.0",
-      "hash": "81f03db1cdd27f53493360250c092cfa2132a782fdec3cc00a2c239bde074d5d",
+      "version": "1.2.0",
+      "hash": "f580fb62cd2db04a23133a1af3c7e7029c0932aafe93ab578c7b14edbecbf7c5",
       "skills": [
         "connect"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "41e05b5a21f0873077d21e884d3260058365231ab79f29802b921bca00106ea1",
-        ".codex-plugin/plugin.json": "b4bd0587e1b5381e34f42e5be828e4ef0d0310cd01064ec6d4ed72f83bb9c5ee",
-        "scripts/praxis-connect.mjs": "69be4bef414ae974c847e95dce6e67165ff4c17ab7f027dcd73a2f9f4ea98dae",
+        ".claude-plugin/plugin.json": "61f289c696beb980590901fbbfa6335795e5e63b0d0c424b4ccbf6e5c4a2b052",
+        ".codex-plugin/plugin.json": "816d187416eea9113a6579c4126f8c5c343c8deadb7cf05697804b06e92d68b2",
+        "scripts/praxis-connect.mjs": "9c85e19ced626efafea94039c48bc250d34f214b890259c5e3b035d43e433371",
         "skills/connect/SKILL.md": "19be7a2011a68747e250f6cdf73f3dd6d15e6d97e7309d7974743f7430f3c5ec"
       }
     }

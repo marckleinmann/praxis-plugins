@@ -25,6 +25,9 @@
           "addon_pages": {
             "<add-on id>": {"state": "activated" | "bought-not-installed" | "not-activated",
                             "url": <address to frame> or null,
+                            "card": null or {"projects": [{"id", "name", "path", "rel", "stage",
+                                     "needs_you", "status", "dashboard", "field_app"}],
+                                     "count", "truncated", "timed_out"},
                             "sample": <address of the sample page> or null}
           }
         }
@@ -50,8 +53,15 @@
                                  look=<light|dark> added to its query. When the look changes
                                  the home posts {type:"merlin-home", v:1, look:"<look>"} to the
                                  frame, aimed at the frame address's own origin.
-        activated, url null      the link opens a list page in the home (empty in this
-                                 version).
+        activated, card set      the link opens the add-on's page of project cards in the home
+                                 (#<add-on id>). A card opens that project's dashboard address in a
+                                 new frame (#<add-on id>/<project id>), the same query added. Its
+                                 "Field app" button is a plain link to the card's field_app address.
+                                 Folders holding the marker file then show only there, never on
+                                 Projects. With card projects and no regular ones, an empty address
+                                 and the logo open #<add-on id>.
+        activated, url null      the link opens a list page in the home (empty when there is no
+                                 card).
         not activated, or bought but not installed
                                  the link opens sample in a frame, greyed out and switched off
                                  (inert), under a banner. The sample address gets the same
@@ -292,7 +302,8 @@
       return {
         id: a.id, name: a.name || a.label || a.id, label: a.label || a.name || a.id, icon: a.icon,
         marker: a.marker, product_page: a.product_page, sample_pages: a.sample_pages,
-        state: p.state || a.state || 'not-activated', url: p.url || null, sample: p.sample || null
+        state: p.state || a.state || 'not-activated', url: p.url || null, sample: p.sample || null,
+        card: p.card && typeof p.card === 'object' && Array.isArray(p.card.projects) ? p.card : null
       };
     }).filter(function (a) {
       return a.id && (a.state === 'activated' || a.url || a.sample);
@@ -305,15 +316,54 @@
     return null;
   }
 
-  /* Construction folders leave Projects only when the add-on that owns them is on and has a list page. */
+  /* Construction folders leave Projects only when the add-on that owns them is on and has a list page
+     or a card. */
   function splitJobs() {
-    return addons().some(function (a) { return a.marker === 'job.json' && a.state === 'activated' && a.url; });
+    return addons().some(function (a) { return a.marker === 'job.json' && a.state === 'activated' && (a.url || a.card); });
+  }
+
+  /* The activated add-on whose card lists the construction projects, or null. */
+  function cardAddon() {
+    var all = addons();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].marker === 'job.json' && all[i].state === 'activated' && all[i].card) return all[i];
+    }
+    return null;
+  }
+
+  function cardProjects() {
+    var a = cardAddon();
+    return a ? a.card.projects.filter(function (j) { return j && typeof j.name === 'string' && j.id; }) : [];
+  }
+
+  function findCardProject(id) {
+    var all = cardProjects();
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return null;
+  }
+
+  /* A builder's folder: construction projects on a card, and no regular ones. It opens on Construction. */
+  function homeView() {
+    var a = cardAddon();
+    return a && cardProjects().length && !regularProjects().length ? a.id : 'projects';
   }
 
   /* ---------------------------------------------------------------- projects */
 
   function regularProjects() {
     var split = splitJobs();
+    if (cardAddon()) {
+      /* With a card, the folders it lists show on Construction only. A folder holding job.json that
+         the card does not list (one the add-on's own scan passes over, or past its cap or its time)
+         stays on Projects as a plain project card, so no folder is left off both pages. */
+      var onCard = {};
+      cardProjects().forEach(function (j) { onCard[j.id] = true; });
+      var kept = (HOME.projects || []).filter(function (p) { return !onCard[p.id]; });
+      ((HOME.construction_projects || {}).items || []).forEach(function (j) {
+        if (!j.in_projects && !onCard[j.id]) kept.push(j);
+      });
+      return kept;
+    }
     var out = (HOME.projects || []).filter(function (p) { return !(split && p.has_job_json); });
     if (!split) {
       ((HOME.construction_projects || {}).items || []).forEach(function (j) {
@@ -362,20 +412,72 @@
     return c;
   }
 
+  function needsWords(n) {
+    return n ? [el('b', null, String(n)), n === 1 ? ' needs you' : ' need you'] : ['Nothing needs you'];
+  }
+
+  /* One construction project, in the Projects card style. The card opens its dashboard inside the
+     home. "Field app" is the construction dashboard server's own button address: a plain link, so
+     the server's own checks decide what opens, and a 204 answer leaves the home where it is. */
+  function constructionCard(j, conAddon) {
+    var go = j.dashboard ? '#' + conAddon.id + '/' + encodeURIComponent(j.id) : null;
+    var c = el('div', 'card pc' + (go ? ' click' : ''));
+    if (go) {
+      c.tabIndex = 0;
+      c.setAttribute('role', 'link');
+      c.dataset.go = go;
+    }
+    c.setAttribute('aria-label', j.name);
+    var who = el('div');
+    who.style.minWidth = '0';
+    add(who, el('div', 'nm', j.name), el('div', 'lab', 'Construction'));
+    add(c, add(el('div', 'row1'), el('div', 'mono', j.name.slice(0, 2)), who));
+    if (j.status) add(c, el('p', 'st', plain(j.status)));
+    var meta = el('div', 'meta');
+    if (j.stage) add(meta, el('span', 'pill', j.stage));
+    if (typeof j.needs_you === 'number') add.apply(null, [add(meta, el('span')).lastChild].concat(needsWords(j.needs_you)));
+    add(c, meta);
+    var foot = el('div', 'foot');
+    if (go) {
+      var open = el('a', 'btn');
+      open.href = go;
+      add(open, icon('arrow'), 'Open dashboard');
+      add(foot, open);
+    }
+    if (j.field_app) {
+      var fa = el('a', 'ghost', 'Field app');
+      fa.href = j.field_app;
+      add(foot, fa);
+    }
+    if (j.path) {
+      var cl = el('a', 'ghost', 'Open in Claude');
+      cl.href = claudeLink(j.path);
+      add(foot, cl);
+    }
+    if (foot.childNodes.length) add(c, foot);
+    return c;
+  }
+
   function drawProjects() {
     var con = state.kind === 'con';
     var split = splitJobs();
+    var conAddon = addonById('construction');
     var q = ($('#q').value || '').toLowerCase();
-    var filt = state.filt;
-    var list = con ? [] : regularProjects();
+    var filt = con ? 'all' : state.filt;
+    var list = con ? cardProjects() : regularProjects();
     var grid = $('#pgrid');
     grid.textContent = '';
-    var shown = 0, withP1 = 0;
+    var shown = 0, withP1 = 0, needs = 0;
     list.forEach(function (p) {
       if (q && p.name.toLowerCase().indexOf(q) < 0) return;
       if (filt === 'p1' && !(p.tasks && p.tasks.p1)) return;
       if (filt === 'stale') { var d = updatedDays(p); if (d == null || d < STALE_DAYS) return; }
       shown++;
+      if (con) {
+        needs += typeof p.needs_you === 'number' ? p.needs_you : 0;
+        grid.appendChild(constructionCard(p, conAddon || { id: 'construction' }));
+        return;
+      }
       if (p.tasks && p.tasks.p1) withP1++;
       grid.appendChild(projectCard(p));
     });
@@ -394,12 +496,14 @@
 
     if (plainView) {
       var hero;
-      if (con) hero = 'No construction projects yet.';
-      else if (shown) hero = shown + (shown === 1 ? ' project.' : ' projects.') + (withP1 ? ' ' + withP1 + (withP1 === 1 ? ' has' : ' have') + ' priority 1 work.' : '');
+      if (con) {
+        hero = shown ? shown + (shown === 1 ? ' construction project.' : ' construction projects.')
+          + (needs ? ' ' + needs + (needs === 1 ? ' needs you.' : ' need you.') : ' Nothing needs you.')
+          : 'No construction projects yet.';
+      } else if (shown) hero = shown + (shown === 1 ? ' project.' : ' projects.') + (withP1 ? ' ' + withP1 + (withP1 === 1 ? ' has' : ' have') + ' priority 1 work.' : '');
       else hero = split ? 'No regular projects yet.' : 'No projects yet.';
       $('#heroLine').textContent = hero;
     }
-    var conAddon = addonById('construction');
     $('#plead').textContent = con
       ? 'Every project made with ' + (conAddon ? conAddon.name : 'Merlin for Construction') + '. Click a card to open its dashboard.'
       : bare && split ? 'Regular projects show here once you start one.'
@@ -412,9 +516,13 @@
     $('#ptools').hidden = bare;
 
     var np = $('#newproj');
-    np.hidden = con;
+    var withCard = !!cardAddon();
+    np.hidden = con && !withCard;
     np.textContent = '';
-    if (!con) {
+    if (con && withCard) {
+      add(np, el('b', null, 'Start a new construction project.'), ' Open a Claude chat on your company folder, ',
+        el('b', null, base(HOME.business.folder)), '. Say "start a new construction project" and attach the plans. Claude makes the project folder and its dashboard. Nothing is made from this page.');
+    } else if (!con) {
       add(np, el('b', null, 'Start a new project.'), ' Open a Claude chat on your company folder, ',
         el('b', null, base(HOME.business.folder)), '. Say "start a new project". Claude makes the project folder. Nothing is made from this page.');
     }
@@ -714,8 +822,7 @@
   }
 
   function openFrame(key, a, pre) {
-    if (state.frameKey === key && $('#framewrap iframe')) return;
-    closeFrame();
+    closeFrame();  /* a new frame every time a plugin page opens; one is never reused */
     var address = pre ? a.sample : a.url;
     if (!address) return;
     var src;
@@ -788,11 +895,19 @@
 
   function route() {
     if (!HOME) return;
-    var raw = (location.hash || '#projects').slice(1);
+    var raw = (location.hash || '#' + homeView()).slice(1);
     var parts = raw.split('/');
     var v = parts[0];
     if (v === 'jobs') v = 'construction';
     var a = addonById(v);
+    $$('[data-home]').forEach(function (h) { h.href = '#' + homeView(); });
+    var cp = null;
+    if (a && a.card && parts.length > 1) {
+      var cid = '';
+      try { cid = decodeURIComponent(parts.slice(1).join('/')); } catch (e) { cid = ''; }
+      cp = findCardProject(cid);
+      if (!cp || !cp.dashboard) cp = null;
+    }
     var p = null;
     if (v === 'project') {
       var name = '';
@@ -804,7 +919,11 @@
 
     if (a) {
       var off = a.state !== 'activated';
-      if (off || a.url) {
+      if (cp) {
+        showView('plugin');
+        drawBanner(a, false);
+        openFrame(a.id + '|project|' + cp.id, { name: cp.name, url: cp.dashboard }, false);
+      } else if (off || a.url) {
         showView('plugin');
         drawBanner(a, off);
         openFrame(a.id + '|' + (off ? 'sample' : 'page'), a, off);

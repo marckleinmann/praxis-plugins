@@ -38,7 +38,7 @@ Merlin opens a home page beside your chat: your projects, your notes about yours
 - It answers only this computer. Nothing on your network or the internet can reach it.
 - It shows the business folder you chose in setup, and nothing else on your computer.
 - It never writes in your business folder. It keeps its own few files in a folder named `.merlin/home` in your home folder: your two page settings, the list of business folders it may show, and a short log with no names or paths in it.
-- Besides showing pages, it can do four things, and only when your own Merlin home asks: save the two page settings, open one of your project folders in Finder or File Explorer, open a praxisatwork.com page in your browser, and ask an installed Praxis add-on for the address of its page.
+- Besides showing pages, it can do four things, and only when your own Merlin home asks: save the two page settings, open one of your project folders in Finder or File Explorer, open a praxisatwork.com page in your browser, and ask an installed Praxis add-on for its list of projects and the address of each project's page.
 - It starts with the first new chat and stops by itself after 8 hours without use.
 - To stop the home from opening, say "turn off the Merlin home". To bring it back, say "turn the Merlin home back on".
 - Removing Merlin stops the program and deletes that folder.

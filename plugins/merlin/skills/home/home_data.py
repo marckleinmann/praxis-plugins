@@ -265,12 +265,20 @@ def page_id(path):
     return hashlib.sha1(_real(path).encode('utf-8', 'surrogateescape')).hexdigest()[:12]
 
 
-def _read_json(path):
+def _read_json(path, limit=None):
+    """The parsed file, or None when it cannot be read or parsed. A file nested too deep to parse
+    (RecursionError) or too big for memory counts as unreadable, never as a failure of the page.
+    With LIMIT, a file of more than LIMIT bytes is not read at all."""
     try:
+        if limit is not None and os.path.getsize(path) > limit:
+            return None
         with open(path, encoding='utf-8') as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError, MemoryError):
         return None
+
+
+CATALOG_LIMIT = 1024 * 1024   # bytes: the account's list of paid tools is a few hundred
 
 
 def _unquote(s):
@@ -770,7 +778,7 @@ def merlin_version(installed):
 
 
 def read_catalog():
-    data = _read_json(_home('.praxis', 'catalog.json'))
+    data = _read_json(_home('.praxis', 'catalog.json'), limit=CATALOG_LIMIT)
     rows = data
     if isinstance(data, dict):
         rows = data.get('plugins', data.get('names'))

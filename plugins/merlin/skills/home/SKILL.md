@@ -31,6 +31,10 @@ Said as: "open my Merlin home", "show my dashboard", "show my Merlin home".
 3. Say in one line that the home is open. Never say it is open unless a browser pane tool
    opened it in this chat.
 
+To open on the Construction page (said as "show me my construction projects", or when the
+construction add-on's projects skill hands over), add `--page construction` after the folder
+in step 1: `python3 -I -B "<home>" address "<folder>" --page construction`.
+
 If this chat has no browser pane tools (a terminal, a scheduled run), say so in one line
 and give the address, so the person can open it in a chat that has the pane. Never open the
 home in another browser or another app.

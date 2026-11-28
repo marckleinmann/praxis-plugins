@@ -14,6 +14,8 @@
 // The computer's key lives in ~/.praxis/device.json, readable only by this user (mode 0600).
 // No command ever prints it, except `headers`, whose output goes straight to Claude Code.
 // `catalog` sends the key to Praxis to read the list, and prints only names and versions.
+// It also keeps those names in ~/.praxis/catalog.json with the time they were read, so the Merlin
+// home can say "part of your account, not installed on this computer". That file never holds the key.
 // No dependencies beyond Node 18 or later.
 
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -30,6 +32,7 @@ const HOME = homedir();
 const DIR = join(HOME, ".praxis");
 const DEVICE = join(DIR, "device.json");
 const PENDING = join(DIR, "link-pending.json");
+const CATALOG_FILE = join(DIR, "catalog.json");
 const SELF_COPY = join(DIR, "praxis-connect.mjs");
 const SETTINGS = join(HOME, ".claude", "settings.json");
 const SETTINGS_BACKUP = `${SETTINGS}.bak-praxis-connect`;
@@ -290,8 +293,35 @@ async function status() {
   }
 }
 
+/** Keep the names of the tools this account may install in ~/.praxis/catalog.json, with the time
+ *  they were read. The Merlin home reads that file, and never the network, to tell "part of your
+ *  account, not installed on this computer" from "not activated". Names, versions and a time only:
+ *  never the key, an address or a header. A failure to write is ignored, because the list on screen
+ *  is what the person asked for. */
+function saveCatalog(plugins) {
+  try {
+    writePrivate(CATALOG_FILE, JSON.stringify({
+      v: 1,
+      checked_at: new Date().toISOString(),
+      plugins: plugins.slice(0, 50).map((p) => ({
+        name: p.name.slice(0, 100),
+        version: typeof p.version === "string" && p.version ? p.version.slice(0, 40) : null,
+      })),
+    }, null, 2) + "\n");
+  } catch { /* the list is still printed */ }
+}
+
+/** Praxis said this account may not read the list. The saved names are no longer true, so drop them. */
+function forgetCatalog() {
+  try {
+    removeIfThere(CATALOG_FILE);
+  } catch { /* nothing to drop, or the file cannot be removed: the answer on screen stands */ }
+}
+
 /** List what this account may install: one `name version` line per tool, read from the same
- *  catalog Claude Code reads. Prints names and versions only, never the key or any header. */
+ *  catalog Claude Code reads. Prints names and versions only, never the key or any header.
+ *  A clear answer from Praxis (a list, an empty list, a refusal) updates ~/.praxis/catalog.json.
+ *  No answer (offline, a server fault) leaves that file as it was. */
 async function catalog() {
   const d = device();
   if (!d) {
@@ -306,10 +336,14 @@ async function catalog() {
     return void (process.exitCode = 5);
   }
   if (r.status !== 200) {
+    if (r.status === 401 || r.status === 403) forgetCatalog();
     say(r.data.message || `Praxis answered ${r.status}, so the list was not read.`);
     return void (process.exitCode = 3);
   }
-  const plugins = Array.isArray(r.data.plugins) ? r.data.plugins.filter((p) => p && typeof p.name === "string") : [];
+  const plugins = Array.isArray(r.data.plugins)
+    ? r.data.plugins.filter((p) => p && typeof p.name === "string" && p.name.trim())
+    : [];
+  saveCatalog(plugins);
   if (!plugins.length) {
     say("Nothing is set up for this account yet.");
     return void (process.exitCode = 3);
@@ -321,6 +355,7 @@ function unlink(alsoSettings) {
   const had = !!device();
   removeIfThere(DEVICE);
   removeIfThere(PENDING);
+  forgetCatalog();
   const removed = alsoSettings ? removeSettingsEntry() : false;
   say(had ? "This computer's Praxis key is deleted from this computer." : "This computer had no Praxis key.");
   if (removed) say(`Took the praxis-construction entry out of ${SETTINGS}.`);
