@@ -20,6 +20,17 @@ What it answers, and nothing else:
   /h/<id>/data.json          the page's data, read from the business folder on every request
   /h/<id>/samples/<add-on>/<path>
                              a file inside that add-on's folder under addons/samples/
+  /h/<id>/page/<add-on>/<file name>
+                             the one page file the business folder's HQ manifest names for
+                             that add-on in its `home_pages:` block, and no other file. The
+                             manifest is read again and every check of home_data.home_page_file
+                             runs again on every request, so a changed or removed line counts at
+                             once. Every answer of this route, 200 or not, carries PAGE_CSP: the
+                             page runs sandboxed, with no origin of its own and no way to reach
+                             the home or this server. Refused like data.json when the request
+                             comes from another website. This is the fifth thing the server does
+                             beyond serving its own pages: it is read only, runs no program and
+                             needs no key
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -39,8 +50,17 @@ can make the browser ask for these addresses, but it cannot know the key, and a 
 browser marks as coming from another website is refused before the key is read. data.json is
 refused the same way.
 
-One more thing runs while data.json is built, for an add-on that is activated, and only one
-command per add-on:
+data.json carries, per add-on, addon_pages[<id>]: its state, the address to frame or null, its
+card or null, "sample" (the address of its first sample page, or null), "samples", one
+{"id", "label", "url"} per sample business the add-on list names whose file exists inside
+addons/samples/<add-on id>/ (the same checks as for "sample"; [] when it names none), and
+"page": the /h/<id>/page/<add-on id>/<file name> address of the page file the manifest names
+for that add-on, or null. "state" stays the plugin's own state whether or not a page is named.
+
+One more thing runs while data.json is built, for an add-on that is activated and names a marker
+file (the file its project folders hold, such as job.json), and only one command per add-on. An
+add-on with no marker file runs neither the card nor the bridge, whatever its installed plugin
+ships: the page shows its samples instead.
 
   - The card. When the installed add-on ships home/card.json, {"schema": 1, "command":
     {"script": <path inside the installed plugin's own folder>, "args": [...]}}, the server runs
@@ -148,10 +168,23 @@ HOME_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 # A sample page runs its own scripts, inline ones included, and loads only its own files. It is
 # not sandboxed: a sandboxed page has no origin of its own, so the home's look message, aimed
 # at this server's origin, would never reach it. It may not call this server (connect-src
-# 'none'), frame anything, or be framed by a page of another origin.
+# 'none'), frame anything, or be framed by a page of another origin. A sample is a file this
+# plugin ships. A page from the business folder is not, so it gets PAGE_CSP below instead, and
+# the home sends it the look message with target "*".
 SAMPLE_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
               "img-src 'self' data:; font-src 'self' data:; media-src 'self'; connect-src 'none'; "
               "frame-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+# A page from the business folder (the fifth thing this server does: read only, no program run,
+# no key needed). It runs its own inline scripts and styles and loads nothing but data:
+# images, fonts and media. `sandbox` gives it no origin of its own: it cannot reach the home page
+# around it, cannot call this server, and has no browser storage, in the frame and when opened
+# by itself. Only scripts and new windows (a link to a post) are allowed back. Sent on every
+# answer of the /h/<id>/page/ route, 200 or not.
+PAGE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+            "font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
+            "base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-popups "
+            "allow-popups-to-escape-sandbox")
+PAGE_TYPE = "text/html; charset=utf-8"
 
 
 # ---------------------------------------------------------------- places (read at call time)
@@ -907,6 +940,24 @@ def sample_address(fid, addon_id, definition, samples_root):
     """The address of an add-on's sample page, when that file exists under
     samples/<add-on id>/, else None."""
     sample = definition.get("sample") if isinstance(definition, dict) else None
+    return sample_file_address(fid, addon_id, sample, samples_root)
+
+
+def sample_addresses(fid, addon_id, samples, samples_root):
+    """[{"id", "label", "url"}]: one per sample business whose file exists under
+    samples/<add-on id>/. SAMPLES is the cleaned list home_data gives."""
+    out = []
+    for s in samples if isinstance(samples, list) else []:
+        if not isinstance(s, dict) or not isinstance(s.get("id"), str) or not isinstance(s.get("label"), str):
+            continue
+        url = sample_file_address(fid, addon_id, s.get("file"), samples_root)
+        if url:
+            out.append({"id": s["id"], "label": s["label"], "url": url})
+    return out
+
+
+def sample_file_address(fid, addon_id, sample, samples_root):
+    """The address of one sample file, when it exists under samples/<add-on id>/, else None."""
     if not isinstance(sample, str) or not sample or not isinstance(addon_id, str):
         return None
     parts = sample.replace("\\", "/").split("/")
@@ -932,7 +983,35 @@ class Handler(BaseHTTPRequestHandler):
     def version_string(self):
         return self.server_version
 
+    def page_route(self):
+        """True when the page route has taken the request, or when its address has the
+        /h/<id>/page shape read as the route reads it: the part after the folder id decoded
+        first, so %70age and page%2F count too. Every answer to such a request carries PAGE_CSP
+        and is typed as HTML, refusals made before the route is reached included."""
+        if getattr(self, "page_taken", False):
+            return True
+        raw = getattr(self, "path", None)
+        if not isinstance(raw, str):
+            # The request line was refused before its address was kept (a wrong version, say):
+            # read the address from the line itself, so that refusal carries the header too.
+            try:
+                words = self.raw_requestline.decode("iso-8859-1").split()
+            except Exception:
+                words = []
+            raw = words[1] if len(words) >= 2 else None
+        if not isinstance(raw, str):
+            return False
+        segs = raw.split("?", 1)[0].split("#", 1)[0].split("/", 3)
+        if len(segs) != 4 or segs[0] != "" or segs[1] != "h":
+            return False
+        rest = unquote(segs[3]).replace("\\", "/")
+        return rest == "page" or rest.startswith("page/")
+
     def answer(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
+        extra = dict(extra or {})
+        if self.page_route():
+            ctype = PAGE_TYPE
+            extra["Content-Security-Policy"] = PAGE_CSP
         self.send_response(code)
         if code != 204:
             self.send_header("Content-Type", ctype)
@@ -940,7 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        for k, v in (extra or {}).items():
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command == "HEAD" or code == 204:
@@ -970,6 +1049,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def cross_site(self):
         return (self.headers.get("Sec-Fetch-Site") or "").strip().lower() == "cross-site"
+
+    def framed_from_elsewhere(self):
+        """True for a load into a frame that the home itself did not start. A page from the
+        business folder runs with no origin of its own, so when it moves its frame to one of the
+        home's own pages or samples the browser marks that request cross-site. Refusing it keeps
+        such a page from putting a page that does have the home's origin into the frame, at an
+        address of its choosing. A load into the window itself is not touched."""
+        dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+        return self.cross_site() and dest in ("iframe", "frame", "embed", "object", "fencedframe")
 
     def do_GET(self):
         # The hook's probe is not use: a server only probed still stops when idle.
@@ -1030,6 +1118,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.data(fid, business)
         if len(parts) >= 3 and parts[0] == "samples":
             return self.sample(parts[1], parts[2:])
+        if parts[0] == "page":
+            return self.page(parts, business)
         if len(parts) == 1 and parts[0] in SHELL_FILES:
             return self.shell_file(parts[0])
         return self.refuse(404, "not found")
@@ -1053,6 +1143,8 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200, body, ctype, extra=extra)
 
     def shell_file(self, name):
+        if self.framed_from_elsewhere():
+            return self.refuse(403, "forbidden")
         path = file_inside(shell_dir(), [name])
         if not path:
             return self.refuse(404, "not found")
@@ -1069,6 +1161,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(path, {"Content-Security-Policy": HOME_CSP, "X-Frame-Options": "SAMEORIGIN"}, rewrite)
 
     def sample(self, addon_id, parts):
+        if self.framed_from_elsewhere():
+            return self.refuse(403, "forbidden")
         root = os.path.join(self.server.samples_root(), addon_id)
         path = file_inside(root, parts) if parts_ok([addon_id]) else None
         if not path:
@@ -1077,6 +1171,25 @@ class Handler(BaseHTTPRequestHandler):
         if os.path.splitext(path)[1].lower() in (".html", ".htm", ".svg"):
             extra["Content-Security-Policy"] = SAMPLE_CSP
         self.send_file(path, extra)
+
+    def page(self, parts, business):
+        """/h/<id>/page/<add-on id>/<file name>: only the exact file the business folder's own
+        manifest names for that add-on, found again on every request. Read only."""
+        self.page_taken = True
+        if self.cross_site():
+            return self.refuse(403, "forbidden")
+        if len(parts) != 3:
+            return self.refuse(404, "not found")
+        aid, name = parts[1], parts[2]
+        if aid not in addon_definitions(self.server.addons_file()):
+            return self.refuse(404, "not found")
+        found = home_data().home_page_checked(business, aid, addons_file=self.server.addons_file())
+        if not found or os.path.basename(found[0]) != name:
+            return self.refuse(404, "not found")
+        body = home_data().read_page_file(found[0], found[1])
+        if body is None:
+            return self.refuse(404, "not found")
+        self.answer(200, body, PAGE_TYPE)
 
     # ------------------------------------------------------------ data.json
 
@@ -1095,12 +1208,19 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             d = defs.get(aid, {})
             url = card = None
-            if a.get("state") == "activated":
+            marker = a.get("marker")
+            if a.get("state") == "activated" and isinstance(marker, str) and marker:
                 card = self.server.bridge.get((fid, aid, "card"), lambda: self.card_of(a, business, home))
                 if card is None:  # no card file, a broken one, or a command that gave no card
                     url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
+            samples = sample_addresses(fid, aid, a.get("samples"), samples_root)
+            own = (home.get("home_pages") or {}).get(aid)
+            page = None
+            if isinstance(own, dict) and isinstance(own.get("file"), str) and own["file"]:
+                page = "/h/%s/page/%s/%s" % (fid, quote(aid, safe=""), quote(own["file"], safe=""))
             pages[aid] = {"state": a.get("state"), "url": url, "card": card,
-                          "sample": sample_address(fid, aid, d, samples_root)}
+                          "sample": samples[0]["url"] if samples else sample_address(fid, aid, d, samples_root),
+                          "samples": samples, "page": page}
         actions = {}
         for act, key_name in ACTION_NAMES.items():
             k = action_key(secret, act, fid)

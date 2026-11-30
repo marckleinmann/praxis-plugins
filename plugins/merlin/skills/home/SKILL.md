@@ -42,6 +42,19 @@ home in another browser or another app.
 If the command exits with an error, say: "I could not open your Merlin home on this
 computer," then the reason it printed, in plain words. Do not try another way.
 
+## A page of your own inside the home
+
+The settings file (`manifest.yaml` in Merlin's HQ folder) may hold a block `home_pages:` with
+one line per add-on link, for example `marketing: <path of one .html file, relative to the
+business folder>`. When that line is there and the file exists, the Marketing link opens that
+page inside the home in place of the samples, and the project whose folder holds the file
+shows "Open dashboard". The file must be one self-contained `.html` file inside the business
+folder, at most 1 MB, and not a hidden file. The home shows it locked: the page cannot reach
+the home or the home server, and it loads nothing from the internet. A link in the page can
+still open a website in a new window. Without the line, or when the file fails a check, the
+link shows the samples. Add or change this line only when the person asks, after showing
+them the exact line: it is a change to Merlin's settings.
+
 ## Turn it off or back on
 
 Said as: "turn off the Merlin home", "stop opening the Merlin home", "turn the Merlin home

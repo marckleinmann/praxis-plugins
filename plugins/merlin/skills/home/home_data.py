@@ -94,13 +94,35 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
   "plugins": {"installed": [{"name", "version", "numbers", "enabled", "scopes"}],
               "merlin": {"version", "numbers", "source": "plugin" | "installed"} or null},
   "addons": [{"id", "name", "label", "icon", "plugin", "marker", "product_page", "sample",
-              "sample_pages",
+              "samples": [{"id", "label", "file"}], "sample_pages",
               "state": "activated" | "bought-not-installed" | "not-activated",
               "installed": bool, "enabled": bool, "in_catalog": bool, "version", "numbers"}],
   "addons_file": {"path", "found": bool},
+  "home_pages": {<add-on id>: {"file": the page file's own name,
+                               "project": the "id" of the project holding it, or null}},
   "install": {"business_folder", "merlin_files", "project_count",
               "construction_project_count"}
 }
+
+A page from the business folder: the HQ manifest may hold a top-level block
+
+    home_pages:
+      marketing: Social Media/dashboard/marketing-dashboard.html
+
+Each key is an add-on id from the add-on list, each value the path of one .html file, relative
+to the business folder (not to the HQ folder), with / or \\ between its parts. It is read with
+PyYAML when it imports, else by a line reader that takes the block form shown (and `{}`), each
+value up to a trailing `# comment`, quotes removed. A line counts only when the file passes
+every check of home_page_file: a relative path (not absolute, no drive letter, no leading
+separator); no part of it, as written or as its real path below the real business folder, a
+dot file or dot folder, CLAUDE.md in any case, or a name ending in a dot or a space; inside the
+real business folder once links are followed; a regular file; a name ending in .html in any
+case, both as written and as its real name, with no ":" or "\\"; at most PAGE_LIMIT bytes. Anything else is no page for that add-on,
+silently, as is a key that is not an add-on id. "home_pages" holds only the lines that count,
+and never a path: the page names the file only by its add-on id, and the server finds the file
+again on every request with home_page_path (the manifest read fresh, every check run again). Its
+"project" is the project of the `projects:` list whose folder holds the file, the deepest one
+when they nest.
 
 Add-on states: activated when the plugin's full installed name is in
 ~/.claude/plugins/installed_plugins.json and not switched off (`enabledPlugins` false) in
@@ -113,8 +135,11 @@ objects with a "name"; a name matches with or without its "@marketplace" part.
 
 The add-on list comes from a JSON file, default addons/addons.json beside this script: a
 list, or {"addons": [...]}, of objects with id, name, label, icon, plugin, marker,
-product_page, sample and sample_pages (the page names a sample moves through by itself, or
-null). A missing file means no add-ons are known.
+product_page, sample, samples and sample_pages (the page names a sample moves through by
+itself, or null). "samples" is an add-on's list of sample businesses, each {"id", "label",
+"file"}: kept only when the id is 1 to 32 letters, digits, "-" or "_" (it goes into the page's
+address after a "/"), the label a non-empty string and the file a string; a repeated id is
+dropped. An add-on with no such list gets []. A missing file means no add-ons are known.
 
 Page ids: every project and construction item carries "id", the first 12 hex characters of
 the SHA-1 of its real path as UTF-8 (page_id below). The page names a folder only by this id
@@ -128,6 +153,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import time
 
@@ -412,6 +438,164 @@ def read_manifest(path):
                 projects.append((row.strip(), None))
         return name, projects, text
     return fallback_name(text), fallback_projects(text), text
+
+
+# ------------------------------------------------------------------ a page from the business folder
+
+PAGE_LIMIT = 1024 * 1024   # bytes: the most a page from the business folder may hold
+PAGE_KEY_RE = re.compile(r'\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z')
+
+
+def fallback_home_pages(text):
+    """{key: value} from a top-level `home_pages:` block, read line by line."""
+    lines = text.split('\n')
+    start = None
+    for i, raw in enumerate(lines):
+        m = re.match(r'^home_pages:[ \t]*(.*?)[ \t]*\r?$', raw)
+        if m:
+            rest = _strip_comment(m.group(1))
+            if rest:
+                return {}  # `{}`, or a form this reader does not take
+            start = i + 1
+            break
+    if start is None:
+        return {}
+    out = {}
+    key_indent = None
+    for raw in lines[start:]:
+        line = raw.rstrip('\r')
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        indent = len(line) - len(line.lstrip(' \t'))
+        if indent == 0:
+            break
+        if key_indent is None:
+            key_indent = indent
+        if indent != key_indent:
+            continue
+        k, sep, v = line.strip().partition(':')
+        k, v = _unquote(k), _unquote(_strip_comment(v))
+        if sep and k and v and k not in out:
+            out[k] = v
+    return out
+
+
+def read_home_pages(text):
+    """{add-on id: path as written} from a manifest's text, strings only. When a key repeats, the
+    line reader keeps the first line and PyYAML the last."""
+    if text is None:
+        return {}
+    data = _yaml_load(text)
+    if data is not None:
+        block = data.get('home_pages')
+        if not isinstance(block, dict):
+            return {}
+        return {k: v for k, v in block.items() if isinstance(k, str) and isinstance(v, str)}
+    return fallback_home_pages(text)
+
+
+def _part_ok(p):
+    return bool(p) and not p.startswith('.') and not p.endswith('.') and not p.endswith(' ') \
+        and p.lower() != 'claude.md'
+
+
+def home_page_file(business, value):
+    """The real path of the page file VALUE names, relative to the business folder, or None
+    when it fails any check (see the top of this file)."""
+    found = _page_file_stat(business, value)
+    return found[0] if found else None
+
+
+def _page_file_stat(business, value):
+    """(real path, its stat) of the page file VALUE names, or None when it fails any check."""
+    if not isinstance(value, str) or not value or '\x00' in value or not business:
+        return None
+    v = value.strip()
+    if not v or v[0] in '/\\' or re.match(r'^[A-Za-z]:', v) or os.path.isabs(v):
+        return None
+    parts = v.replace('\\', '/').split('/')
+    if not all(_part_ok(p) for p in parts) or not parts[-1].lower().endswith('.html'):
+        return None
+    try:
+        root = os.path.realpath(os.path.abspath(business))
+        target = os.path.realpath(os.path.join(root, *parts))
+    except (OSError, ValueError):
+        return None
+    if not os.path.isdir(root) or not _inside(root, target) or os.path.normcase(root) == os.path.normcase(target):
+        return None
+    rel = os.path.relpath(target, root).replace('\\', '/').split('/')
+    if not all(_part_ok(p) for p in rel):
+        return None
+    name = rel[-1]
+    if not name.lower().endswith('.html') or ':' in name or '\\' in name:
+        return None
+    try:
+        st = os.stat(target)
+    except (OSError, ValueError):
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_size > PAGE_LIMIT:
+        return None
+    return target, st
+
+
+def _page_files_stat(business, manifest, addon_ids):
+    text = _read_text(manifest) if manifest else None
+    out = {}
+    for k, v in read_home_pages(text).items():
+        if k in addon_ids and PAGE_KEY_RE.match(k):
+            found = _page_file_stat(business, v)
+            if found:
+                out[k] = found
+    return out
+
+
+def home_page_files(business, manifest, addon_ids):
+    """{add-on id: real path} for every `home_pages` line of MANIFEST that counts."""
+    return dict((k, v[0]) for k, v in _page_files_stat(business, manifest, addon_ids).items())
+
+
+def home_page_checked(folder, addon_id, addons_file=None):
+    """(real path, its stat) of the page the business folder's own manifest names for ADDON_ID,
+    or None. Reads the manifest and the add-on list fresh and runs every check again; reads
+    nothing else."""
+    folder = _real(folder)
+    layout, business, hq, _clash = find_layout(folder)
+    dp = data_paths(layout, hq)
+    rows, _found = read_addon_list(addons_file or default_addons_file())
+    ids = set(r.get('id') for r in rows if isinstance(r.get('id'), str))
+    return _page_files_stat(business, dp['manifest'], ids).get(addon_id)
+
+
+def home_page_path(folder, addon_id, addons_file=None):
+    """The real path alone of home_page_checked's answer, or None."""
+    found = home_page_checked(folder, addon_id, addons_file=addons_file)
+    return found[0] if found else None
+
+
+def read_page_file(path, checked):
+    """The bytes of the page file at PATH, or None. CHECKED is the stat home_page_checked took
+    when the path passed every check. Between that check and this read a folder on the way
+    could be swapped for a link that leads out, so the file is opened without following a link
+    in its last part and without waiting on a pipe, and it must still be a regular file of at
+    most PAGE_LIMIT bytes. Where the system names files by number (not on Windows, where the
+    two stat calls may count differently), it must also be the very file that was checked."""
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) \
+        | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOCTTY', 0)
+    try:
+        fd = os.open(path, flags)
+    except (OSError, ValueError):
+        return None
+    try:
+        with os.fdopen(fd, 'rb') as fh:
+            st = os.fstat(fh.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > PAGE_LIMIT:
+                return None
+            if os.name != 'nt' and (st.st_dev, st.st_ino) != (checked.st_dev, checked.st_ino):
+                return None
+            body = fh.read(PAGE_LIMIT + 1)
+    except (OSError, ValueError):
+        return None
+    return body if len(body) <= PAGE_LIMIT else None
 
 
 # ------------------------------------------------------------------ CONTINUITY.md
@@ -796,6 +980,25 @@ def read_addon_list(path):
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else [], data is not None
 
 
+SAMPLE_ID_RE = re.compile(r'\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\Z')
+
+
+def clean_samples(value):
+    """An add-on's "samples" list, cleaned: [{"id", "label", "file"}], ids safe for an address."""
+    out, seen = [], set()
+    for s in value if isinstance(value, list) else []:
+        if not isinstance(s, dict):
+            continue
+        sid, label, f = s.get('id'), s.get('label'), s.get('file')
+        if not isinstance(sid, str) or not SAMPLE_ID_RE.match(sid) or sid in seen:
+            continue
+        if not isinstance(label, str) or not label.strip() or not isinstance(f, str) or not f:
+            continue
+        seen.add(sid)
+        out.append({'id': sid, 'label': label.strip(), 'file': f})
+    return out
+
+
 def addon_states(rows, installed, catalog):
     by = {p['name']: p for p in installed}
     out = []
@@ -812,6 +1015,7 @@ def addon_states(rows, installed, catalog):
             state = 'not-activated'
         row = {k: r.get(k) for k in ('id', 'name', 'label', 'icon', 'plugin', 'marker', 'product_page', 'sample',
                                      'sample_pages')}
+        row['samples'] = clean_samples(r.get('samples'))
         row.update({'state': state, 'installed': p is not None, 'enabled': bool(p and p['enabled']),
                     'in_catalog': in_cat, 'version': p['version'] if p else None,
                     'numbers': p['numbers'] if p else None})
@@ -941,6 +1145,16 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     addons_path = addons_file or default_addons_file()
     rows, found = read_addon_list(addons_path)
 
+    addon_ids = set(r.get('id') for r in rows if isinstance(r.get('id'), str))
+    pages = {}
+    for aid, path in sorted(home_page_files(business, dp['manifest'], addon_ids).items()):
+        holder = None
+        for p in projects:
+            pr = _real(p['path'])
+            if _inside(pr, path) and (holder is None or len(pr) > len(holder[0])):
+                holder = (pr, p['id'])
+        pages[aid] = {'file': os.path.basename(path), 'project': holder[1] if holder else None}
+
     return {
         'schema': SCHEMA,
         'today': now.strftime('%Y-%m-%d'),
@@ -956,6 +1170,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
         'plugins': {'installed': installed, 'merlin': merlin_version(installed)},
         'addons': addon_states(rows, installed, read_catalog()),
         'addons_file': {'path': addons_path, 'found': found},
+        'home_pages': pages,
         'install': {'business_folder': business, 'merlin_files': hq, 'project_count': len(projects),
                     'construction_project_count': jobs['count']},
     }

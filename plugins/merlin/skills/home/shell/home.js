@@ -28,9 +28,15 @@
                             "card": null or {"projects": [{"id", "name", "path", "rel", "stage",
                                      "needs_you", "status", "dashboard", "field_app"}],
                                      "count", "truncated", "timed_out"},
-                            "sample": <address of the sample page> or null}
+                            "sample": <address of the sample page> or null,
+                            "samples": [{"id", "label", "url"}]   one per sample business,
+                                     the first being "sample"; [] when the add-on names none,
+                            "page": <address of the page file the business folder's manifest
+                                     names for this add-on (home_pages), or null>}
           }
         }
+      home.home_pages is {"<add-on id>": {"file", "project"}}: the page file's name and the "id"
+      of the project whose folder holds it, or null. It never holds a path.
       A missing "settings" value means the default: menu "top", look "dark". A missing action
       means the page cannot do that thing; it says so in a short note and changes nothing.
 
@@ -48,7 +54,21 @@
 
    5. Add-ons. The menu holds one link per entry of home.addons. When addon_pages has an entry
       for the add-on, its "state" wins over home.addons[].state; with no entry the page uses
-      home.addons[].state with url and sample null.
+      home.addons[].state with url and sample null. "Marker" below is home.addons[].marker, the
+      file an add-on's project folders hold (job.json for Construction); the server runs no
+      card and no bridge for an add-on without one, so its url and card stay null.
+        page set (any state)     the link (#<add-on id>, and #<add-on id>/<anything>) opens page,
+                                 live, in a new frame with merlin-home=1 and look=<light|dark>
+                                 added: no banner, not inert, no tour, no switch. Its menu link
+                                 is lit like an activated add-on and its Settings link reads the
+                                 add-on's "open" words; the Settings pill keeps the plugin's own
+                                 state. The page is served sandboxed, with no origin of its own,
+                                 so when the look changes the home posts {type:"merlin-home", v:1,
+                                 look:"<look>"} to it with target "*"; the message carries only
+                                 the look. The project whose "id" is home.home_pages[<add-on
+                                 id>].project gets an "Open dashboard" link to #<add-on id> on its
+                                 card and on its project page; no other project shows it. This
+                                 wins over every row below.
         activated, url set       the link opens url in a frame, with merlin-home=1 and
                                  look=<light|dark> added to its query. When the look changes
                                  the home posts {type:"merlin-home", v:1, look:"<look>"} to the
@@ -60,23 +80,33 @@
                                  Folders holding the marker file then show only there, never on
                                  Projects. With card projects and no regular ones, an empty address
                                  and the logo open #<add-on id>.
-        activated, url null      the link opens a list page in the home (empty when there is no
+        activated, url null, with a marker
+                                 the link opens a list page in the home (empty when there is no
                                  card).
+        activated, url null, no marker
+                                 the link opens the sample exactly as for an add-on that is not
+                                 activated, under an "is on" banner instead. Its menu link is lit
+                                 like any activated add-on.
         not activated, or bought but not installed
                                  the link opens sample in a frame, greyed out and switched off
                                  (inert), under a banner. The sample address gets the same
                                  merlin-home=1 and look values. An add-on with sample null and
                                  url null gets no menu link and no Plugins card.
+      With two or more samples the banner carries a switch, one button per sample, labelled
+      with its "label". The choice lives in the address only and is never saved: #<add-on id>
+      is the first sample, #<add-on id>/<sample id> any of them, and an unknown sample id shows
+      the first. A click changes the address with location.replace, so no Back step is added,
+      and the chosen sample opens in a new frame.
       A new frame element is made every time a plugin page opens; one is never reused.
-      An add-on's "sample_pages" (a list of names, from its definition) makes a not-activated
-      sample move through those pages by itself every 5 seconds, by location.replace on the
+      An add-on's "sample_pages" (a list of names, from its definition) makes a shown
+      sample, whichever one is showing, move through those pages by itself every 5 seconds, by location.replace on the
       frame to <sample address>#<name>, so no Back step is added. It stands still when the
       computer asks for reduced motion.
 
    6. Addresses the page opens itself: "claude://code/new?folder=<the project's path,
       encodeURIComponent>" for Open in Claude, and #projects, #project/<name>, #settings,
-      #<add-on id> inside the home (#jobs lands on #construction; an address the home does
-      not know shows Projects). Moving between them never reloads the page.
+      #<add-on id> and #<add-on id>/<sample id> inside the home (#jobs lands on #construction;
+      an address the home does not know shows Projects). Moving between them never reloads the page.
 */
 (function () {
   'use strict';
@@ -130,8 +160,9 @@
       open: 'See your construction projects'
     },
     marketing: {
-      blurb: 'Your posts, your numbers and your content calendar, on one page.',
-      sample: 'This is a sample with example numbers. With the plugin on, it shows your own posts, numbers and content calendar.',
+      blurb: 'Edits your own project photos with AI, on your own fal.ai account. A page for your posts and numbers comes later.',
+      sample: 'This is a sample with example numbers. Today the add-on edits your own project photos. Your own posts and numbers on a page like this come later.',
+      on: 'It edits your own project photos. Say: edit this photo. The page below is a sample with example numbers.',
       open: 'Open Marketing'
     }
   };
@@ -141,7 +172,7 @@
   var SETTINGS = { menu: 'top', look: 'dark' };
   var ACTIONS = {};
   var PAGES = {};
-  var state = { kind: 'reg', filt: 'all', frameKey: null, frameSrc: null, frameLive: false, tour: null };
+  var state = { kind: 'reg', filt: 'all', frameKey: null, frameSrc: null, frameLive: false, framePage: false, tour: null };
 
   /* ---------------------------------------------------------------- small helpers */
 
@@ -303,11 +334,55 @@
         id: a.id, name: a.name || a.label || a.id, label: a.label || a.name || a.id, icon: a.icon,
         marker: a.marker, product_page: a.product_page, sample_pages: a.sample_pages,
         state: p.state || a.state || 'not-activated', url: p.url || null, sample: p.sample || null,
+        page: typeof p.page === 'string' && p.page ? p.page : null,
+        samples: cleanSamples(p.samples, p.sample),
         card: p.card && typeof p.card === 'object' && Array.isArray(p.card.projects) ? p.card : null
       };
     }).filter(function (a) {
-      return a.id && (a.state === 'activated' || a.url || a.sample);
+      return a.id && (a.state === 'activated' || a.url || a.sample || a.page);
     });
+  }
+
+  /* An add-on whose link opens a page from the business folder: it is lit and opens that page live. */
+  function lit(a) {
+    return a.state === 'activated' || !!a.page;
+  }
+
+  /* The add-on whose page lives in this project's folder, or null. */
+  function dashboardOf(p) {
+    var own = (HOME && HOME.home_pages) || {};
+    var all = addons();
+    for (var i = 0; i < all.length; i++) {
+      var o = own[all[i].id];
+      if (all[i].page && o && o.project && p && o.project === p.id) return all[i];
+    }
+    return null;
+  }
+
+  /* The add-on's sample businesses: [{id, label, url}]. With no list from the server, its one
+     sample as a list of one. */
+  function cleanSamples(list, sample) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (s) {
+      if (s && typeof s.id === 'string' && s.id && typeof s.url === 'string' && s.url) {
+        out.push({ id: s.id, label: typeof s.label === 'string' && s.label ? s.label : s.id, url: s.url });
+      }
+    });
+    if (!out.length && typeof sample === 'string' && sample) out.push({ id: '', label: '', url: sample });
+    return out;
+  }
+
+  /* An add-on shows a sample when it is not activated, or when it is on with no page and no marker
+     file (it has no project folders to list). */
+  function showsSample(a) {
+    if (a.page) return false;
+    return a.state !== 'activated' || (!a.marker && !a.url && !!a.samples.length);
+  }
+
+  /* The sample an address names (#<add-on id>/<sample id>), or the first one. */
+  function pickSample(a, id) {
+    for (var i = 0; i < a.samples.length; i++) if (id && a.samples[i].id === id) return a.samples[i];
+    return a.samples[0] || null;
   }
 
   function addonById(id) {
@@ -403,12 +478,20 @@
     var days = updatedDays(p);
     if (days != null) add(meta, el('span', days >= STALE_DAYS ? 'stale' : '', ago(days)));
     add(c, meta);
+    var foot = el('div', 'foot');
+    var dash = dashboardOf(p);
+    if (dash) {
+      var d = el('a', 'btn');
+      d.href = '#' + dash.id;
+      add(d, icon('arrow'), 'Open dashboard');
+      add(foot, d);
+    }
     if (p.path) {
-      var foot = el('div', 'foot');
       var a = el('a', 'ghost', 'Open in Claude');
       a.href = claudeLink(p.path);
-      add(c, add(foot, a));
+      add(foot, a);
     }
+    if (foot.childNodes.length) add(c, foot);
     return c;
   }
 
@@ -591,6 +674,11 @@
     var fo = $('#pfolder');
     fo.dataset.id = p.id || '';
     fo.hidden = !p.id;
+    var pd = $('#pdash');
+    if (pd) {
+      var dash = dashboardOf(p);
+      if (dash) { pd.href = '#' + dash.id; pd.hidden = false; } else { pd.removeAttribute('href'); pd.hidden = true; }
+    }
 
     var cards = $('#pcards');
     cards.textContent = '';
@@ -735,7 +823,7 @@
         : el('span', 'pill off', a.state === 'bought-not-installed' ? 'Not installed' : 'Not activated');
       var card = add(el('div', 'card'), add(el('div', 'cardhead'), el('h2', null, a.name), pill));
       if (words.blurb) add(card, el('p', 'lead', words.blurb));
-      var link = el('a', 'tl', on ? (words.open || 'Open ' + a.label) : 'See a sample');
+      var link = el('a', 'tl', lit(a) ? (words.open || 'Open ' + a.label) : 'See a sample');
       link.href = '#' + a.id;
       add(card, link);
       pc.appendChild(card);
@@ -774,7 +862,7 @@
       box.textContent = '';
       var side = box.dataset.place === 'side';
       addons().forEach(function (a) {
-        var off = a.state !== 'activated';
+        var off = !lit(a);
         var link = el('a', 'nl' + (off ? ' off' : ''));
         link.href = '#' + a.id;
         link.dataset.nav = a.id;
@@ -819,11 +907,12 @@
     state.frameKey = null;
     state.frameSrc = null;
     state.frameLive = false;
+    state.framePage = false;
   }
 
-  function openFrame(key, a, pre) {
+  function openFrame(key, a, pre, sample, own) {
     closeFrame();  /* a new frame every time a plugin page opens; one is never reused */
-    var address = pre ? a.sample : a.url;
+    var address = own ? a.page : pre ? (sample ? sample.url : a.sample) : a.url;
     if (!address) return;
     var src;
     try { src = withParams(address, { 'merlin-home': '1', look: SETTINGS.look }); } catch (e) { return; }
@@ -833,11 +922,15 @@
       f.setAttribute('inert', '');
       f.tabIndex = -1;
     }
+    /* A page from the business folder is locked down by the header the server sends with it.
+       The frame itself gets no sandbox attribute: the Claude app's browser pane refuses to load
+       a frame that has one (measured 2026-11-30), and the page would stay blank. */
     f.src = src;
     $('#framewrap').appendChild(f);
     state.frameKey = key;
     state.frameSrc = src;
     state.frameLive = !pre;
+    state.framePage = !!own;
     if (pre) startTour(src, a.sample_pages);
   }
 
@@ -845,19 +938,54 @@
     var f = $('#framewrap iframe');
     if (!f || !state.frameSrc) return;
     try {
-      var origin = new URL(state.frameSrc).origin;
+      /* A page from the business folder runs with no origin of its own, so a message aimed at an
+         address never reaches it: it gets "*", and the message carries only the look. */
+      var origin = state.framePage ? '*' : new URL(state.frameSrc).origin;
       f.contentWindow.postMessage({ type: 'merlin-home', v: 1, look: SETTINGS.look }, origin);
     } catch (e) { /* the frame is gone or on an address that takes no message */ }
   }
 
-  function drawBanner(a, pre) {
+  function drawSwitch(a, pre, chosen) {
+    var seg = $('#segSample');
+    var many = pre && a.samples.length > 1;
+    seg.hidden = !many;
+    if (many && seg.dataset.addon === a.id && $$('#segSample button').length === a.samples.length) {
+      setSeg('segSample', chosen ? chosen.id : '');  /* keep the buttons, and the focus on the one pressed */
+      return;
+    }
+    seg.textContent = '';
+    seg.dataset.addon = many ? a.id : '';
+    if (!many) return;
+    a.samples.forEach(function (s) {
+      var b = el('button', null, s.label);
+      b.type = 'button';
+      b.dataset.v = s.id;
+      b.setAttribute('aria-pressed', chosen && chosen.id === s.id ? 'true' : 'false');
+      seg.appendChild(b);
+    });
+  }
+
+  function chooseSample(id) {
+    var a = addonById($('#segSample').dataset.addon);
+    if (!a || !a.samples.length) return;
+    var h = '#' + a.id + (id && id !== a.samples[0].id ? '/' + encodeURIComponent(id) : '');
+    if (location.hash !== h) location.replace(h);
+  }
+
+  function drawBanner(a, pre, chosen) {
     var bar = $('#prebar');
     bar.hidden = !pre;
     $('#framewrap').classList.toggle('pre', !!pre);
+    drawSwitch(a, pre, chosen);
+    bar.classList.toggle('on', !!pre && a.state === 'activated');
     if (!pre) return;
     var words = ADDON_WORDS[a.id] || {};
     var go = $('#preGo');
-    if (a.state === 'bought-not-installed') {
+    if (a.state === 'activated') {
+      $('#preT').textContent = a.name + ' is on.';
+      $('#preS').textContent = words.on || '';
+      go.hidden = true;
+    } else if (a.state === 'bought-not-installed') {
       $('#preT').textContent = a.name + ' is part of your account but not installed on this computer.';
       $('#preS').textContent = 'Say: install my Praxis tools.';
       go.hidden = true;
@@ -917,16 +1045,26 @@
     }
     if (!a && ['projects', 'project', 'settings'].indexOf(v) < 0) v = 'projects';
 
-    if (a) {
-      var off = a.state !== 'activated';
-      if (cp) {
+    if (a && a.page) {
+      showView('plugin');
+      drawBanner(a, false);
+      openFrame(a.id + '|own', a, false, null, true);
+      light(a.id);
+    } else if (a) {
+      var pre = showsSample(a);
+      if (cp && !pre) {
         showView('plugin');
         drawBanner(a, false);
         openFrame(a.id + '|project|' + cp.id, { name: cp.name, url: cp.dashboard }, false);
-      } else if (off || a.url) {
+      } else if (pre || a.url) {
+        var sid = '';
+        if (pre && parts.length > 1) {
+          try { sid = decodeURIComponent(parts.slice(1).join('/')); } catch (e) { sid = ''; }
+        }
+        var chosen = pre ? pickSample(a, sid) : null;
         showView('plugin');
-        drawBanner(a, off);
-        openFrame(a.id + '|' + (off ? 'sample' : 'page'), a, off);
+        drawBanner(a, pre, chosen);
+        openFrame(a.id + '|' + (pre ? 'sample|' + (chosen ? chosen.id : '') : 'page'), a, pre, chosen);
       } else {
         closeFrame();
         setKind('con');
@@ -1040,6 +1178,10 @@
       if (id) act('open_folder', { id: id });
     });
     $('#preGo').addEventListener('click', function () { openAddress(this.dataset.url); });
+    $('#segSample').addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (b) chooseSample(b.dataset.v);
+    });
 
     document.addEventListener('click', function (e) {
       var g = e.target.closest('[data-guides]');
