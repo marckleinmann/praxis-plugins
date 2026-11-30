@@ -396,8 +396,38 @@ if [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "nots
     fi
   fi
 fi
+# The layouts line: the user's own copies of built-in layouts (the email look). This hook never
+# hashes a file. After an update it only leaves a flag in the run-state folder, and while the flag
+# is there it asks the model to run forms.py status, which compares the copies, writes
+# forms-pending.txt (one layout name per line) and removes the flag. While that file has lines,
+# every start says how many, so an unattended session cannot use the notice up. Only a ready
+# business folder with an HQ (or the older flat layout) is read or written; a failed write never
+# stops the start-up.
+FORMS_LINE=""
+if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
+  case "$HQ_RULE" in
+    3) FSTATE="$HQ_DIR/state/merlin" ;;
+    *) FSTATE="$HQ_DIR/live/state/merlin" ;;
+  esac
+  if [ -n "$UPDATE_LINE" ] && mkdir -p "$FSTATE" 2>/dev/null; then
+    : > "$FSTATE/forms-check-pending" 2>/dev/null || true
+  fi
+  if [ -f "$FSTATE/forms-check-pending" ]; then
+    FORMS_LINE="Layouts: Merlin was updated, so check the user's own layout copies once. Run python3 -I \"${ROOT}/skills/setup/scripts/forms.py\" status (py -I on Windows) before other work, and if it says a layout has a newer built-in version, tell the user in one plain line that they can say \"show me what changed\". Change nothing without their yes."
+  elif [ -f "$FSTATE/forms-pending.txt" ]; then
+    FCOUNT=0
+    while IFS= read -r fline || [ -n "$fline" ]; do
+      [ -n "$fline" ] && FCOUNT=$((FCOUNT + 1))
+    done < "$FSTATE/forms-pending.txt"
+    if [ "$FCOUNT" -gt 0 ]; then
+      FORMS_LINE="Layouts: ${FCOUNT} of the user's own layouts have a newer built-in version. In your first reply, tell the user once, in one plain line, that they can say \"show me what changed\" to compare them. Change nothing without their yes."
+    fi
+  fi
+fi
 [ -n "$UPDATE_LINE" ] && STATUS="${STATUS}
 ${UPDATE_LINE}"
+[ -n "$FORMS_LINE" ] && STATUS="${STATUS}
+${FORMS_LINE}"
 [ -n "$OPTION_NOTE" ] && STATUS="${STATUS}
 ${OPTION_NOTE}"
 

@@ -105,7 +105,7 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
 
 ## Install the paid tools
 
-When they say "install my Praxis plugins", "install my Praxis tools", "install Merlin for Construction" or "what Praxis tools do I have?". This section never runs `headers` and never opens `~/.praxis/device.json`. "What Praxis tools do I have?" on its own runs only steps 1 and 4 below and installs nothing.
+When they say "install my Praxis plugins", "install my Praxis tools", "install Merlin for Construction" or "what Praxis tools do I have?". This section never runs `headers` and never opens `~/.praxis/device.json`. "What Praxis tools do I have?" on its own runs only steps 1 and 5 below and installs nothing.
 
 1. **Check the connection.** Run:
 
@@ -117,7 +117,7 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
 
    - Connected, the account is active and the settings entry is in place: go on to step 2.
    - Not connected, or connected with the settings entry missing: first write this one line to the person, as text, before any other command runs: "This computer is not fully connected to your Praxis account yet, so I'm doing that first." Then go to step 1 of the steps above in the same reply. Ask the person to type nothing: its "Say: connect this computer." line does not apply here.
-   - Connected, but it prints a message about the account instead of "Account active": go to step 6 below.
+   - Connected, but it prints a message about the account instead of "Account active": go to step 7 below.
    - It could not reach Praxis: say so in one line, and ask them to say the same words again once the internet is back. Stop.
 
 2. **Read what this account may install.** Run:
@@ -126,7 +126,7 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
    node "<plugin-root>/scripts/praxis-connect.mjs" catalog
    ```
 
-   It prints one line per tool, a name and a version, such as `merlin-for-construction 1.9.0`. It never prints the key. If it prints a message instead of names ("Nothing is set up for this account yet", or a message about the account), go to step 6. Then bring Claude's own copy of the list up to date:
+   It prints one line per tool, a name and a version, such as `merlin-for-construction 1.9.0`. It never prints the key. If it prints a message instead of names ("Nothing is set up for this account yet", or a message about the account), go to step 7. Then bring Claude's own copy of the list up to date:
 
    ```bash
    claude plugin marketplace update praxis-construction
@@ -134,19 +134,44 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
 
    If that says `praxis-construction` is not known, Claude has not been restarted since this computer was connected. Say step 6 of the steps above, word for word, and stop.
 
-3. **Install each one.** First run `claude plugin list`. If it shows `takeoff` from `praxis-construction`, run `claude plugin uninstall takeoff@praxis-construction`, because takeoff is now part of Merlin for Construction. Never install `takeoff`, even when step 2 lists it. Then, for each other name from step 2, starting with `merlin-for-construction`, run:
+3. **Check Merlin's own source.** Every paid tool needs Merlin from the `praxis-plugins` source. A computer whose Merlin came from the person's claude.ai account can lack that source, and then each paid tool installs but fails to load. Run:
+
+   ```bash
+   claude plugin marketplace list --json | node "<plugin-root>/scripts/praxis-connect.mjs" core-source
+   ```
+
+   - "is in place": go on to the Merlin check below.
+   - "is missing": install nothing yet. Show the person this command, exactly as the script printed it, and explain in one sentence: the paid tools are built on Merlin, and this tells Claude where Merlin comes from. Ask: "Okay to add Merlin's source to Claude?"
+
+     ```bash
+     claude plugin marketplace add marckleinmann/praxis-plugins
+     ```
+
+     On a clear yes, run it. On anything else, stop and tell them they can say "install my Praxis plugins" again whenever they are ready. Never guess or change the source address.
+
+   Then check Merlin itself:
+
+   ```bash
+   claude plugin list --json | node "<plugin-root>/scripts/praxis-connect.mjs" merlins
+   ```
+
+   - It says Merlin from `praxis-plugins` is not installed: run the `claude plugin install merlin@praxis-plugins` command it prints. This is part of the same yes, because it installs Merlin from the source the person just agreed to. Run the check again; if it still says so, show what the install printed and stop.
+   - It says one copy is installed: go on to step 4.
+   - It says two or more copies are installed: go on to step 4, and in step 5 tell the person in one line which copies are there, by where each came from. Change nothing about them: turning off the claude.ai copy is an account-wide switch that can stop Merlin on their other computers.
+
+4. **Install each one.** First run `claude plugin list`. If it shows `takeoff` from `praxis-construction`, run `claude plugin uninstall takeoff@praxis-construction`, because takeoff is now part of Merlin for Construction. Never install `takeoff`, even when step 2 lists it. Then, for each other name from step 2, starting with `merlin-for-construction`, run:
 
    ```bash
    claude plugin install <name>@praxis-construction
    ```
 
-4. **Check the list yourself.** Run `claude plugin list` and read it. Say what is installed from `praxis-construction`, by its plain name and version: "Merlin for Construction 1.9.0 is installed." A line such as "1 failed" during a step is normal when the step then finishes; mention it only if the person saw one. If a tool from step 2 is not in the list, say which one, in plain words, and show the message its install printed. For "what Praxis tools do I have?" alone, stop here; if nothing from Praxis is installed, say so in one line and that "install my Praxis plugins" installs it.
+5. **Check the list yourself.** Run `claude plugin list` and read it. Say what is installed from `praxis-construction`, by its plain name and version: "Merlin for Construction 1.9.0 is installed." A line such as "1 failed" during a step is normal when the step then finishes; mention it only if the person saw one. **A tool the list marks as failed to load is not installed:** never report it as working. Say which one in plain words and that it could not start, then run step 3's two checks again and act on what they print. If a tool from step 2 is not in the list, say which one, in plain words, and show the message its install printed. For "what Praxis tools do I have?" alone, stop here; if nothing from Praxis is installed, say so in one line and that "install my Praxis plugins" installs it.
 
-5. **Finish.** End the reply on the person's exact next move. Say this, word for word, and nothing after it:
+6. **Finish.** End the reply on the person's exact next move. Say this, word for word, and nothing after it:
 
    > Next, start a new chat in the same folder, so your new tools load, and paste this: **set up Merlin for Construction**
 
-6. **Nothing to install.** When step 1 or step 2 shows that nothing is set up for this account, or that the account is not active, say what it printed in plain words, then: "Reply to your welcome email and Praxis will sort it out." Install nothing, and stop.
+7. **Nothing to install.** When step 1 or step 2 shows that nothing is set up for this account, or that the account is not active, say what it printed in plain words, then: "Reply to your welcome email and Praxis will sort it out." Install nothing, and stop.
 
 ## Checking or disconnecting
 

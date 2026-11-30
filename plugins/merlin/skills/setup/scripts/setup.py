@@ -1968,7 +1968,23 @@ def copy_skeleton(root, data, biz_name=None, during_move=False):
         with os.fdopen(fd, 'w', encoding='utf-8') as fh:
             fh.write('\n'.join(lines))
         created.append(rel_t)
+        note_seeded_layout(p, key, t)
     return created, kept
+
+
+def note_seeded_layout(p, key, t):
+    """A starter layout just written (the email look): forms.py records which built-in it started
+    from, so a later update can say when the built-in one changed. Never stops setup."""
+    if key != 'about_me' or not p.get('run_state'):
+        return
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import forms
+        name = forms.layout_for_file(t)
+        if name:
+            forms.note_seed(os.path.join(p['run_state'], forms.PLUGIN), name, t)
+    except Exception:  # noqa: BLE001  the record is a convenience; setup's own files are what count
+        pass
 
 
 # ------------------------------------------------------------------ JSON files Claude Code owns

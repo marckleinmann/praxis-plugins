@@ -10,6 +10,11 @@
 //   node praxis-connect.mjs status            say whether this computer is connected and the account is active
 //   node praxis-connect.mjs catalog           list the tools this account may install, one "name version" line each
 //   node praxis-connect.mjs unlink            forget this computer's key; with --settings, also take the entry out
+//   claude plugin marketplace list --json | node praxis-connect.mjs core-source
+//                                             say whether Merlin's own source (praxis-plugins) is known (exit 6 when not)
+//   claude plugin list --json | node praxis-connect.mjs merlins
+//                                             list the installed copies of Merlin (exit 6 when the praxis-plugins one
+//                                             is missing, 7 when more than one copy is installed)
 //
 // The computer's key lives in ~/.praxis/device.json, readable only by this user (mode 0600).
 // No command ever prints it, except `headers`, whose output goes straight to Claude Code.
@@ -362,6 +367,59 @@ function unlink(alsoSettings) {
   if (had) say("To remove it from the account's list as well, use Remove on https://app.praxisatwork.com/connect.");
 }
 
+// ── Merlin's own source and copies ───────────────────────────────────────────
+// The paid tools depend on merlin@praxis-plugins. A computer whose Merlin came from the claude.ai
+// account copy can lack the praxis-plugins source, and then every paid tool installs but fails to
+// load (seen on a Windows computer, 2026-11-30). Both checks read JSON that Claude Code prints and the
+// skill pipes in, so this script never runs `claude` itself and never changes anything.
+export const CORE_SOURCE = "praxis-plugins";
+export const CORE_SOURCE_ADD = "claude plugin marketplace add marckleinmann/praxis-plugins";
+
+/** From `claude plugin marketplace list --json`: is the praxis-plugins source known? */
+export function coreSourceKnown(list) {
+  if (!Array.isArray(list)) throw new Error("expected the JSON list from claude plugin marketplace list --json");
+  return list.some((m) => m && m.name === CORE_SOURCE);
+}
+
+/** From `claude plugin list --json`: every installed copy of Merlin itself, by where it came from.
+ *  Counts copies present, not the enabled flag, which does not reliably govern a synced copy. */
+export function merlinCopies(list) {
+  if (!Array.isArray(list)) throw new Error("expected the JSON list from claude plugin list --json");
+  return list
+    .filter((p) => p && typeof p.id === "string" && p.id.startsWith("merlin@"))
+    .map((p) => ({ from: p.id.slice("merlin@".length), version: p.version || "(no version)", enabled: p.enabled !== false }));
+}
+
+async function readStdinJson() {
+  let raw = "";
+  for await (const c of process.stdin) raw += c;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    fail("Could not read the list Claude printed. Pipe the --json output of the claude command into this one.", 2);
+  }
+}
+
+async function coreSource() {
+  if (coreSourceKnown(await readStdinJson())) return say(`Merlin's own source (${CORE_SOURCE}) is in place.`);
+  say(`Merlin's own source (${CORE_SOURCE}) is missing, so the paid tools cannot load on this computer yet.`);
+  say(`Add it with: ${CORE_SOURCE_ADD}`);
+  process.exitCode = 6;
+}
+
+async function merlins() {
+  const copies = merlinCopies(await readStdinJson());
+  const line = (c) => `merlin@${c.from} ${c.version}${c.enabled ? "" : " (turned off)"}`;
+  const core = copies.some((c) => c.from === CORE_SOURCE);
+  if (!copies.length) say("No copy of Merlin is installed.");
+  else if (copies.length === 1) say(`One copy of Merlin is installed: ${line(copies[0])}.`);
+  else say(`${copies.length} copies of Merlin are installed: ${copies.map(line).join(", ")}.`);
+  if (!core) {
+    say(`Merlin from ${CORE_SOURCE} is not installed, and the paid tools need it. Install it with: claude plugin install merlin@${CORE_SOURCE}`);
+    process.exitCode = 6;
+  } else if (copies.length > 1) process.exitCode = 7;
+}
+
 // ── main ─────────────────────────────────────────────────────────────────────
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === (await import("node:fs")).realpathSync(process.argv[1]);
 if (isMain) {
@@ -375,7 +433,9 @@ if (isMain) {
     else if (cmd === "status") await status();
     else if (cmd === "catalog") await catalog();
     else if (cmd === "unlink") unlink(flag("--settings"));
-    else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog, unlink [--settings]", 2);
+    else if (cmd === "core-source") await coreSource();
+    else if (cmd === "merlins") await merlins();
+    else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog, core-source, merlins, unlink [--settings]", 2);
   } catch (e) {
     fail(`Something went wrong: ${e.message}`);
   }
