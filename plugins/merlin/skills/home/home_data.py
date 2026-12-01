@@ -751,12 +751,42 @@ def parse_open_tasks(text):
             continue
         tags = TAG_RE.findall(m.group(4) or '')
         rest = (m.group(5) or '').strip()
-        b = re.match(r'^\*\*(.+?)\*\*', rest)
         out.append({'id': m.group(1), 'tag': m.group(2), 'date': m.group(3),
                     'priority': next((t for t in tags if t.startswith('P')), None),
                     'status': next((t for t in tags if not t.startswith('P')), None),
-                    'section': section, 'title': (b.group(1) if b else rest) or None})
+                    'section': section, 'title': short_title(rest)})
     return out
+
+
+TITLE_MAX = 90
+SENTENCE_END = re.compile(r'(?<=[a-z0-9)\'"])[.?!](?=\s+[A-Z(`\'"])')
+CLAUSE_END = re.compile(r'(?::\s|;\s| --\s| \u2014\s| \()')
+
+
+def short_title(rest):
+    """What the task is, in one short line. A task that starts with a **bold title** shows
+    that title. Any other shows its first sentence; past TITLE_MAX characters it is cut at the
+    first colon, semicolon or bracket after four words, else at a word, with an ellipsis."""
+    rest = (rest or '').strip()
+    b = re.match(r'^\*\*(.+?)\*\*', rest)
+    text = b.group(1) if b else rest
+    text = re.sub(r'\*\*(.+?)\*\*', r'\1', text).replace('`', '').strip()
+    if not b:
+        m = SENTENCE_END.search(text)
+        if m:
+            text = text[:m.start()]
+    text = text.rstrip(' .:;,')
+    if len(text) <= TITLE_MAX:
+        return text or None
+    for m in CLAUSE_END.finditer(text):
+        head = text[:m.start()].rstrip(' ,')
+        if len(head) > TITLE_MAX:
+            break
+        if len(head) >= 25 and len(head.split()) >= 4:
+            return head
+    cut = text[:TITLE_MAX + 1]
+    sp = cut.rfind(' ')
+    return (cut[:sp] if sp > 40 else text[:TITLE_MAX]).rstrip(' ,;:(') + '\u2026'
 
 
 def _load_tasklists():

@@ -41,6 +41,11 @@ What it answers, and nothing else:
                              opens one project folder in Finder or File Explorer. The folder is
                              found by reading the business folder's own data again; a path is
                              never taken from the request
+  /h/<id>/__open-claude?k=<key>&id=<page id>
+                             starts a new Claude Code chat on one project folder, by handing
+                             claude://code/new?folder=<that folder> to the computer. The browser
+                             pane drops claude:// links a page opens itself, so the page asks the
+                             server. The folder is found the same way as for __open-folder
 
 Each action answers 204 when it worked. Each carries a key of its own: HMAC-SHA256 of the
 action's label and the folder id with this computer's home secret. The proof /__merlin
@@ -126,13 +131,15 @@ HOST = "127.0.0.1"
 SHELL_FILES = ("home.html", "home.css", "home.js", "fonts.css", "fonts-OFL.txt", "framed.js",
                "merlin-logo-master-dark.svg", "merlin-logo-master-light.svg")
 
-# The three actions, by the last part of their address, and the label each key is made from.
+# The four actions, by the last part of their address, and the label each key is made from.
 ACT_SETTINGS = "__settings"
 ACT_OPEN_URL = "__open-url"
 ACT_OPEN_FOLDER = "__open-folder"
+ACT_OPEN_CLAUDE = "__open-claude"
 ACTIONS = {ACT_SETTINGS: "action:settings", ACT_OPEN_URL: "action:open-url",
-           ACT_OPEN_FOLDER: "action:open-folder"}
-ACTION_NAMES = {ACT_SETTINGS: "settings", ACT_OPEN_URL: "open_url", ACT_OPEN_FOLDER: "open_folder"}
+           ACT_OPEN_FOLDER: "action:open-folder", ACT_OPEN_CLAUDE: "action:open-claude"}
+ACTION_NAMES = {ACT_SETTINGS: "settings", ACT_OPEN_URL: "open_url", ACT_OPEN_FOLDER: "open_folder",
+                ACT_OPEN_CLAUDE: "open_claude"}
 
 SITE = "https://www.praxisatwork.com/"
 SITE_HOST = "www.praxisatwork.com"
@@ -580,7 +587,8 @@ def child_kw():
 
 
 def open_url(url):
-    """Open an address in this computer's own default browser. True when it went."""
+    """Hand an address to this computer: an https:// address opens in the default browser, a
+    claude:// address in the Claude app. True when it went."""
     recorded = open_record("url", url)
     if recorded is not None:
         return recorded
@@ -1244,7 +1252,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.server.run_bridge(argv, plugin_dir)
 
-    # ------------------------------------------------------------ the three actions
+    # ------------------------------------------------------------ the four actions
 
     def action(self, name, fid, business):
         """Nothing runs on HEAD, from another website, or without the right key."""
@@ -1280,6 +1288,15 @@ class Handler(BaseHTTPRequestHandler):
             if not path:
                 return self.refuse(404, "not found")
             return self.answer(204) if self.server.open_folder(path) else self.refuse(500, "not opened")
+        if name == ACT_OPEN_CLAUDE:
+            ident = q.get("id", "")
+            if not re.fullmatch(r"[0-9a-f]{12}", ident or ""):
+                return self.refuse(404, "not found")
+            path = self.project_path(business, ident)
+            if not path:
+                return self.refuse(404, "not found")
+            url = "claude://code/new?folder=" + quote(path, safe="")
+            return self.answer(204) if self.server.open_url(url) else self.refuse(500, "not opened")
         return self.refuse(404, "not found")
 
     def project_path(self, business, ident):

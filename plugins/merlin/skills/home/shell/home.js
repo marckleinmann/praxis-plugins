@@ -20,7 +20,8 @@
           "actions": {
             "settings":    <address>,   saves both settings
             "open_url":    <address>,   opens an address in the computer's own browser
-            "open_folder": <address>    opens a project folder in Finder or File Explorer
+            "open_folder": <address>,   opens a project folder in Finder or File Explorer
+            "open_claude": <address>    starts a new Claude Code chat on a project folder
           },
           "addon_pages": {
             "<add-on id>": {"state": "activated" | "bought-not-installed" | "not-activated",
@@ -49,6 +50,9 @@
                      no other address
         open_folder  id=<a project's "id", or a construction item's "id", from the home data>;
                      never a path. The server finds the folder by reading its own data.
+        open_claude  id=<the same "id">; never a path. The browser pane drops claude:// links
+                     a page opens itself, so every "Open in Claude" button asks the server,
+                     which hands claude://code/new?folder=<that folder> to the computer.
       An action answers 204 when it worked. Any other answer, or no answer, shows the person
       a short "did not work" note.
 
@@ -103,8 +107,7 @@
       frame to <sample address>#<name>, so no Back step is added. It stands still when the
       computer asks for reduced motion.
 
-   6. Addresses the page opens itself: "claude://code/new?folder=<the project's path,
-      encodeURIComponent>" for Open in Claude, and #projects, #project/<name>, #settings,
+   6. Addresses the page opens itself: #projects, #project/<name>, #settings,
       #<add-on id> and #<add-on id>/<sample id> inside the home (#jobs lands on #construction;
       an address the home does not know shows Projects). Moving between them never reloads the page.
 */
@@ -253,8 +256,13 @@
     return n === 0 ? 'updated today' : n === 1 ? 'updated yesterday' : 'updated ' + n + ' days ago';
   }
 
-  function claudeLink(path) {
-    return 'claude://code/new?folder=' + encodeURIComponent(path);
+  /* "Open in Claude" carries the project's page id; a click asks the server (open_claude),
+     because the browser pane drops a claude:// link the page opens itself. */
+  function claudeButton(link, id) {
+    link.href = '#';
+    link.setAttribute('role', 'button');
+    link.dataset.claude = id;
+    return link;
   }
 
   function withParams(address, params) {
@@ -486,11 +494,7 @@
       add(d, icon('arrow'), 'Open dashboard');
       add(foot, d);
     }
-    if (p.path) {
-      var a = el('a', 'ghost', 'Open in Claude');
-      a.href = claudeLink(p.path);
-      add(foot, a);
-    }
+    if (p.path && p.id) add(foot, claudeButton(el('a', 'ghost', 'Open in Claude'), p.id));
     if (foot.childNodes.length) add(c, foot);
     return c;
   }
@@ -532,11 +536,7 @@
       fa.href = j.field_app;
       add(foot, fa);
     }
-    if (j.path) {
-      var cl = el('a', 'ghost', 'Open in Claude');
-      cl.href = claudeLink(j.path);
-      add(foot, cl);
-    }
+    if (j.path && j.id) add(foot, claudeButton(el('a', 'ghost', 'Open in Claude'), j.id));
     if (foot.childNodes.length) add(c, foot);
     return c;
   }
@@ -670,7 +670,7 @@
     $('#pstate').textContent = status ? plain(status) : '';
     $('#pstate').hidden = !status;
     var cl = $('#pclaude');
-    if (p.path) { cl.href = claudeLink(p.path); cl.hidden = false; } else { cl.removeAttribute('href'); cl.hidden = true; }
+    if (p.path && p.id) { claudeButton(cl, p.id); cl.hidden = false; } else { cl.removeAttribute('href'); delete cl.dataset.claude; cl.hidden = true; }
     var fo = $('#pfolder');
     fo.dataset.id = p.id || '';
     fo.hidden = !p.id;
@@ -700,14 +700,18 @@
 
     var t = p.tasks || { open: 0, lines: [] };
     var tk = listCard('Open tasks', t.open);
-    var lines = (t.lines || []).slice().sort(function (a, b) { return (b.priority === 'P1') - (a.priority === 'P1'); });
+    /* Each row is the priority and what the task is, nothing more. Priority 1 first, tasks
+       with no priority last; within a priority the list's own order stays. */
+    var rank = function (x) { return { P1: 1, P2: 2, P3: 3 }[x.priority] || 4; };
+    var lines = (t.lines || []).map(function (x, i) { return [x, i]; })
+      .sort(function (a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; })
+      .map(function (p) { return p[0]; });
     if (!lines.length) tk.list.appendChild(noneRow('No open tasks. To add one, tell Claude: "add a task".'));
     else {
       fillList(tk.list, lines.map(function (x) {
-        var li = el('li');
-        if (x.priority === 'P1') add(li, el('span', 'pill act', 'Priority 1'));
-        add(li, el('span', null, plain(x.title || '')));
-        if (x.date) add(li, el('span', 'r', fmtShort(x.date)));
+        var li = el('li', 'task');
+        if (rank(x) < 4) add(li, el('span', 'pill' + (x.priority === 'P1' ? ' act' : ''), 'Priority ' + x.priority.slice(1)));
+        add(li, el('span', 'tt', plain(x.title || '(no title)')));
         return li;
       }), FIRST_TASKS, t.open);
     }
@@ -1193,6 +1197,12 @@
         var card = m.closest('.card');
         card.classList.toggle('open');
         m.textContent = card.classList.contains('open') ? 'Show less' : 'Show all';
+        return;
+      }
+      var cb = e.target.closest('[data-claude]');
+      if (cb) {
+        e.preventDefault();
+        act('open_claude', { id: cb.dataset.claude });
         return;
       }
       if (e.target.closest('a,button,input')) return;

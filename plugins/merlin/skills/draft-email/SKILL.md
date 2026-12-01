@@ -196,10 +196,10 @@ template, and left as a draft. The user sends it.
    sent"` as written, because the user picks Gmail or copy only after the page opens. In the
    Praxis install, write `--note "goes out through Resend from <sending address>"`. Then open
    it:
-   - **Praxis install, fallback only:** pin it on the local dashboard with its `pin.mjs add` command
-     (`--project <Project> --name "Email to <name>: <subject>" --file "<review page>"`), and
-     open the `http://127.0.0.1:4400/p/...` address it prints in the Claude browser pane.
-     Give the user that address, never the file path.
+   - **Praxis install, fallback only:** serve it with the
+     install's preview helper (`prx-html-preview.mjs "<review page>"`), run in the background, and open the
+     address it prints in the Claude browser pane. Give the user that address, never the
+     file path.
    - **Elsewhere:** open the review page in the Claude browser pane, or name its path.
 
    Ask nothing about this email until the page is open. Then name the subject and every
