@@ -16,6 +16,8 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
 2. Never write to `~/.claude/settings.json` yourself. Only the script's `settings --write` writes it, and only after the person says yes in this chat.
 3. Never run `unlink` unless the person asked to disconnect this computer.
 
+**The next line.** While connecting and installing, and when either is done, every reply ends on one line saying what the person does now, alone on its line and last: `**➡️ <what to do now>**`. The whole line is bold on purpose, so it cannot be missed. One such line per reply. Each Finish step below gives its line word for word.
+
 ## Steps
 
 0. **Check for Node.** Run `node --version`. If it shows v24 or later, go on to step 1.
@@ -61,6 +63,8 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    > 3. Check the computer's name looks right, then press **Connect this computer**.
    >
    > The code works for 10 minutes.
+   >
+   > **➡️ Next: open the page above, sign in, and press Connect this computer.**
 
    This code links **this computer** only. It has nothing to do with the Praxis field app on a phone: the field app needs only a sign-in, never a code. Do not mention the field app here.
 
@@ -101,7 +105,8 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    > 1. Quit Claude fully. On a Mac, press Cmd+Q. On Windows, click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit.
    > 2. Open Claude again.
    > 3. Start a new chat in the same folder.
-   > 4. Paste this and send it: **install my Praxis plugins**
+   >
+   > **➡️ Next: do steps 1 to 3, then paste this in the new chat and send it: install my Praxis plugins**
 
 ## Install the paid tools
 
@@ -169,7 +174,7 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
 
 6. **Finish.** End the reply on the person's exact next move. Say this, word for word, and nothing after it:
 
-   > Next, start a new chat in the same folder, so your new tools load, and paste this: **set up Merlin for Construction**
+   > **➡️ Next: start a new chat in the same folder, so your new tools load, and paste this: set up Merlin for Construction**
 
 7. **Nothing to install.** When step 1 or step 2 shows that nothing is set up for this account, or that the account is not active, say what it printed in plain words, then: "Reply to your welcome email and Praxis will sort it out." Install nothing, and stop.
 

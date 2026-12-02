@@ -12,6 +12,18 @@ Create a new project inside the business folder. A short interview, then
 the standard folder skeleton, filled from the answers. Nothing is written
 until the user approves the plan.
 
+**Making a project is its own step.** It runs in a chat on the business
+folder, and that chat ends when the project is made. Work on the project
+happens in a new chat on the project's own folder. Never offer project work
+in this chat: no takeoff, no bid, no draft, no first task.
+
+**The next line.** While a project is being made and when it is made, every
+reply ends on one line saying what the person does now, alone on its line and
+last: `**➡️ <what to do now>**`, for example `**➡️ Answer the question above:
+the project's name.**` The whole line is bold on purpose, an exception to the
+plain style's rule against bold sentences, so it cannot be missed. One such
+line per reply.
+
 ## The four levels
 
 A business folder holds three kinds of folder. Here is one window
@@ -193,7 +205,7 @@ already has a client folder. Run it from a chat on the business folder.
    are already there. If the user gives a new client fact, offer to add it to
    that file, as its own question.
 4. Register with `--register <Client>/<Job>`, never by hand.
-5. Tell the user to close this chat and open a new one on the job folder.
+5. End as Step 7 says, with the job folder in the next line.
 
 ### Move flat projects into a client folder
 
@@ -365,17 +377,23 @@ After writing, read each file back from disk and confirm it is there.
 
 ### Step 7, next steps
 
-Tell the user:
+Tell the user, in this order:
 
-1. "Your project is at `<merlin-data>/<Project>/`." For a job, name the job
-   folder `<merlin-data>/<Client>/<Job>/`.
-2. "Open Claude in that folder for work on this project. For a job, open it
-   on the job folder, never on the client folder. If Merlin says it
-   cannot reach your business folder from there, run `merlin:setup` once and
-   accept the folder access it offers."
-3. If material was mentioned: "Drop the reference material into
-   `knowledge/`."
-4. "Add the first tasks with 'add a task' and the project name."
+1. "Your project <Project> is made, at `<merlin-data>/<Project>/`." For a
+   job, name the job folder `<merlin-data>/<Client>/<Job>/`.
+2. "Work on it happens in a new chat on that folder, never this one. For a
+   job, open the job folder, never the client folder. If Merlin there says it
+   cannot reach your business folder, run `merlin:setup` once and accept the
+   folder access it offers."
+3. If material was mentioned: "In that new chat, drop the reference material
+   into `knowledge/`."
+4. End the reply with this line, on its own and last, with the real folder
+   name:
+
+   > **➡️ Next: close this chat. In Claude, click Create Environment, then New environment. Next to Folders click + Add, then Choose…, pick the <Project> folder and click Open. Work on this project in that new chat.**
+
+   When this chat is already open on that folder, leave that line out and
+   say the project is ready to work on here.
 
 ## Adopt existing projects
 
@@ -429,6 +447,9 @@ chat, go to **A folder from elsewhere** below first. Otherwise:
    and every `.claude/skills/*/SKILL.md`, and repeat the preview's list of
    links that point outside the folder. Fixing any of them in the copy is its
    own question and its own yes. The original is never edited.
+8. **End.** When the last chosen folder is done, name each project adopted,
+   then end as Step 7 says, with the first adopted project in the next line.
+   Offer no project work in this chat.
 
 ### A folder from elsewhere
 

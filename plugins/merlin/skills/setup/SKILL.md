@@ -24,6 +24,16 @@ step that writes outside the business folder (Claude Code settings, the Codex
 file, the Keychain) runs only after the user says yes to that step. The one exception
 is installing Node in step 1, which is told and then done.
 
+**The next line.** During setup and when it ends, every reply ends on one line saying what the
+person does now, alone on its line and last: `**➡️ <what to do now>**`, for example `**➡️ Answer
+the question above: yes or no.**` The whole line is bold on purpose, an exception to the plain
+style's rule against bold sentences, so it cannot be missed. One such line per reply. When a reply
+goes straight on to another skill in the same reply (the connect step), that skill's own last line
+is the next line.
+
+**Setup is its own step.** Merlin's setup, Merlin for Construction's setup and starting a project
+are three separate one-time steps, each in its own chat. This setup never offers project work.
+
 ## Steps
 
 1. **Check the programs Merlin needs.** Run `bash <setup> --prereqs`. It checks
@@ -261,16 +271,14 @@ is installing Node in step 1, which is told and then done.
       this case, and do not put them back: the person's first job comes from Merlin
       for Construction's own setup, which the connect steps lead to.
     - **`praxis-connect:connect` is not there.** Never mention connecting, a Praxis
-      account or paid tools. Offer a first project: "Want to set up your first project
-      now? A project is a folder inside your business folder for one job, client or
-      area of work." On a yes, run `merlin:project-setup`; it asks before it writes
-      anything. On a no, say they can ask for it any time in plain words, such as "set
-      up a project". Also offer to bring in a project folder they already have,
-      anywhere on the Mac: Merlin copies it into the business folder and leaves the
-      original exactly as it is. On a yes, run "adopt my existing projects" in
-      `merlin:project-setup`. If this chat is not open on the business folder, say: in
-      the Code tab, click New, choose the business folder, and type "adopt my existing
-      projects".
+      account or paid tools. Say "Merlin is set up." Then say, in one line: "Your next
+      step is your first project: a folder inside your business folder for one job,
+      client or area of work. To bring in a project folder you already have, say adopt
+      my existing projects instead; Merlin copies it in and leaves the original as it
+      is." Do not start either one in this chat. End the reply with this line, on its
+      own and last:
+
+      > **➡️ Next: close this chat. Start a new chat in your business folder and say: set up a project.**
 
 ## Task numbers
 
