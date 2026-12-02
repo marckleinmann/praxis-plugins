@@ -100,6 +100,9 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
   "addons_file": {"path", "found": bool},
   "home_pages": {<add-on id>: {"file": the page file's own name,
                                "project": the "id" of the project holding it, or null}},
+  "linked": [{"id": 12 hex characters, "name", "via": text or null, "show": "shared",
+              "modules": {<add-on id>: {"file": the page file's own name}},
+              "field_app": [{"n": its number in the entry, "name"}]}],
   "install": {"business_folder", "merlin_files", "project_count",
               "construction_project_count"}
 }
@@ -123,6 +126,41 @@ and never a path: the page names the file only by its add-on id, and the server 
 again on every request with home_page_path (the manifest read fresh, every check run again). Its
 "project" is the project of the `projects:` list whose folder holds the file, the deepest one
 when they nest.
+
+Folders shared with this person: the only reading outside the business folder (and the
+home folder's own Claude files above). The HQ manifest may hold a top-level block
+
+    linked_folders:
+      - name: Client
+        show: shared
+        via: Client shared folder
+        folder: "~/Shared/Client/MARKETING"
+        pages:
+          marketing: client-marketing-dashboard.html
+        field_app:
+          - name: Main Street
+            url: "https://fieldapp.praxisatwork.com/#/p/<project id>"
+
+read with PyYAML when it imports, else by a small line reader for exactly this block form
+(fallback_linked_folders). At most 20 entries and 20 field app links per entry. An entry counts
+only when: `name` is one line of 1 to 40 characters; `show` is "shared" (any other value is
+ignored); `folder` is an absolute path (a leading ~ is allowed) of a folder that exists now, both
+as written and as its real path not a filesystem or drive root, not the home folder itself and
+not a folder holding the home folder or the business folder. The named folder may sit below a
+dot folder (Google Drive keeps a shared folder under .shortcut-targets-by-id and links it into
+My Drive). A missing folder drops the whole entry, its field app links too: that is how an
+unshared folder leaves the home. A link that leads nowhere counts as missing, including the link
+with an empty target Google Drive leaves behind (measured 2026-12-02), which realpath alone would
+read as the folder holding the link. `via` (optional, 1 to 40 characters) names what the folder is
+shared through. A `pages` line counts when its key is an add-on id and its file passes every
+check of a home_pages file, relative to the named folder instead of the business folder: no
+dot part below the named folder, no link leading out of it, a regular .html file of at most
+PAGE_LIMIT bytes. A `field_app` row counts when its name is 1 to 40 characters and its address
+is an https://fieldapp.praxisatwork.com/ address with no user and no port. "linked" carries no
+folder and no address: the server finds both again on every request (linked_checked).
+On Windows read_page_file cannot open without following a link and skips the same-file check,
+as it already does for a home_pages file: an accepted risk, since the page is still served
+sandboxed to this computer only.
 
 Add-on states: activated when the plugin's full installed name is in
 ~/.claude/plugins/installed_plugins.json and not switched off (`enabledPlugins` false) in
@@ -156,6 +194,7 @@ import re
 import stat
 import sys
 import time
+from urllib.parse import urlsplit
 
 SCHEMA = 1
 JOB_SCAN_DEPTH = 3
@@ -596,6 +635,262 @@ def read_page_file(path, checked):
     except (OSError, ValueError):
         return None
     return body if len(body) <= PAGE_LIMIT else None
+
+
+# ------------------------------------------------------------------ folders shared with this person
+
+LINKED_MAX = 20            # entries read from one manifest
+LINKED_LINKS_MAX = 20      # field app links read from one entry
+LINKED_NAME_MAX = 40       # characters in a name or a "via" text
+LINKED_SHOWS = ('shared',)  # where an entry may show; anything else is ignored
+FIELD_APP = 'https://fieldapp.praxisatwork.com/'
+FIELD_APP_HOST = 'fieldapp.praxisatwork.com'
+_MINI_KEY_RE = re.compile(r'''^("[^"]*"|'[^']*'|[A-Za-z_][\w-]*)[ \t]*:(?:[ \t]+(.*))?$''')
+
+
+def _mini_scalar(v):
+    v = _strip_comment(v).strip()
+    if v == '[]':
+        return []
+    if v == '{}':
+        return {}
+    return _unquote(v)
+
+
+def _mini_block(rows, i, ind):
+    """(value, next index) of the block of ROWS that starts at I with indent IND: a list when its
+    first line starts with "- ", else a map. ROWS are (indent, text) pairs, comments and blank
+    lines already gone."""
+    if rows[i][1] == '-' or rows[i][1].startswith('- '):
+        return _mini_list(rows, i, ind)
+    return _mini_map(rows, i, ind)
+
+
+def _mini_value(rows, i, ind, v):
+    """The value of a key at indent IND whose text after the colon is V, and the next index."""
+    if v:
+        return _mini_scalar(v), i
+    if i < len(rows) and rows[i][0] > ind:
+        return _mini_block(rows, i, rows[i][0])
+    if i < len(rows) and rows[i][0] == ind and (rows[i][1] == '-' or rows[i][1].startswith('- ')):
+        return _mini_list(rows, i, ind)  # a list may sit at its key's own indent
+    return None, i
+
+
+def _mini_map(rows, i, ind):
+    out = {}
+    while i < len(rows) and rows[i][0] >= ind:
+        if rows[i][0] > ind or rows[i][1] == '-' or rows[i][1].startswith('- '):
+            if rows[i][0] == ind:
+                break  # a list item at this indent ends the map
+            i += 1     # a line deeper than this map's keys with no key above it: skipped
+            continue
+        m = _MINI_KEY_RE.match(rows[i][1])
+        i += 1
+        if not m:
+            continue
+        val, i = _mini_value(rows, i, ind, (m.group(2) or '').strip())
+        key = _unquote(m.group(1))
+        if key not in out:
+            out[key] = val
+    return out, i
+
+
+def _mini_list(rows, i, ind):
+    out = []
+    while i < len(rows) and rows[i][0] == ind and (rows[i][1] == '-' or rows[i][1].startswith('- ')):
+        rest = rows[i][1][1:]
+        body = rest.strip()
+        if not body or body.startswith('#'):
+            i += 1
+            if i < len(rows) and rows[i][0] > ind:
+                val, i = _mini_block(rows, i, rows[i][0])
+                out.append(val)
+            else:
+                out.append(None)
+            continue
+        inner = ind + 1 + len(rest) - len(rest.lstrip(' \t'))
+        if _MINI_KEY_RE.match(body):
+            # "- key: value" opens a map whose other keys sit at the indent of "key"
+            rows[i] = (inner, body)
+            val, i = _mini_map(rows, i, inner)
+            out.append(val)
+        else:
+            out.append(_mini_scalar(body))
+            i += 1
+    return out, i
+
+
+def fallback_linked_folders(text):
+    """The top-level `linked_folders:` block, read line by line: a list of maps whose values are
+    text, a map of text (`pages:`) or a list of maps of text (`field_app:`), in the block form
+    YAML writes. Keys repeat first-wins. A form this reader does not take gives []."""
+    lines = text.split('\n')
+    start = None
+    for i, raw in enumerate(lines):
+        m = re.match(r'^linked_folders:[ \t]*(.*?)[ \t]*\r?$', raw)
+        if m:
+            if _strip_comment(m.group(1)):
+                return []  # `[]`, or a flow form this reader does not take
+            start = i + 1
+            break
+    if start is None:
+        return []
+    rows = []
+    for raw in lines[start:start + 2000]:
+        line = raw.rstrip('\r').replace('\t', '    ')
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        indent = len(line) - len(line.lstrip(' '))
+        if indent == 0 and not line.startswith('-'):
+            break
+        rows.append((indent, line.strip()))
+    if not rows:
+        return []
+    val, _i = _mini_block(rows, 0, rows[0][0])
+    return val if isinstance(val, list) else []
+
+
+def read_linked_folders(text):
+    """The `linked_folders:` list of a manifest's text, as written: a list of dicts."""
+    if text is None:
+        return []
+    data = _yaml_load(text)
+    if data is not None:
+        block = data.get('linked_folders')
+    else:
+        block = fallback_linked_folders(text)
+    return [e for e in block if isinstance(e, dict)][:LINKED_MAX] if isinstance(block, list) else []
+
+
+def field_app_url_ok(url):
+    """True only for an https address on fieldapp.praxisatwork.com: no user info, no port."""
+    if not isinstance(url, str) or not url.startswith(FIELD_APP) or len(url) > 2000:
+        return False
+    if any(ord(c) < 33 or ord(c) == 127 or c in '"<>\\`' for c in url):
+        return False
+    try:
+        u = urlsplit(url)
+        port = u.port
+    except ValueError:
+        return False
+    return (u.scheme == 'https' and u.netloc == FIELD_APP_HOST and u.hostname == FIELD_APP_HOST
+            and port is None and u.username is None and u.password is None)
+
+
+def _short_text(v):
+    """V as a one-line name of at most LINKED_NAME_MAX characters, or None."""
+    if not isinstance(v, str):
+        return None
+    v = re.sub(r'\s+', ' ', v).strip()
+    if not v or len(v) > LINKED_NAME_MAX or any(ord(c) < 32 or ord(c) == 127 for c in v):
+        return None
+    return v
+
+
+def linked_folder_refused(folder, business, home, pathmod=os.path):
+    """True when FOLDER may never be a linked folder: not absolute, a root or drive root, the
+    person's home folder itself, or a folder holding the home folder or the business folder.
+    All three are compared as given (pass real paths). PATHMOD is os.path, or ntpath and
+    posixpath in tests."""
+    if not isinstance(folder, str) or not folder or '\x00' in folder or not pathmod.isabs(folder):
+        return True
+    f = pathmod.normcase(pathmod.normpath(folder))
+    drive, tail = pathmod.splitdrive(f)
+    if tail in ('', pathmod.sep, '/', '\\') or pathmod.dirname(f) == f:
+        return True
+    for other in (home, business):
+        if not other:
+            continue
+        o = pathmod.normcase(pathmod.normpath(other))
+        try:
+            if pathmod.commonpath([f, o]) == f:
+                return True
+        except ValueError:  # different drives
+            pass
+    return False
+
+
+def linked_entry_id(name, folder):
+    """12 hex characters naming one entry: the SHA-1 of its name and its folder as written."""
+    return hashlib.sha1(('%s\n%s' % (name, folder)).encode('utf-8', 'surrogateescape')).hexdigest()[:12]
+
+
+def linked_entries(business, manifest, addon_ids):
+    """Every `linked_folders:` entry of MANIFEST that counts, checked now, in order:
+    [{"id", "name", "via", "show", "folder": real path, "pages": {add-on id: (real path, stat)},
+    "field_app": [(name, address)]}]. An entry counts when it has a name, a `show` this home
+    knows, and a folder that exists and passes linked_folder_refused; a module counts when its
+    key is an add-on id and its file passes every check of a home_pages file, relative to the
+    folder. An entry whose folder is missing is dropped whole, its field app links with it."""
+    text = _read_text(manifest) if manifest else None
+    out, seen = [], set()
+    biz = _real(business) if business else None
+    home = _real(os.path.expanduser('~'))
+    for e in read_linked_folders(text):
+        name = _short_text(e.get('name'))
+        show = e.get('show')
+        folder = e.get('folder')
+        if not name or show not in LINKED_SHOWS or not isinstance(folder, str) or not folder.strip():
+            continue
+        written = folder.strip()
+        given = os.path.expanduser(written)
+        if not os.path.isabs(given) or linked_folder_refused(os.path.normpath(given), biz, home):
+            continue
+        real = _real(given)
+        # The folder must exist as written, links followed, and be the very folder its real path
+        # names. Google Drive can leave an unshared or removed folder's shortcut as a link with an
+        # EMPTY target, which realpath reads as the folder holding the link (My Drive): the
+        # entry must drop then, not stay pointed at My Drive.
+        try:
+            same = os.path.isdir(given) and os.path.isdir(real) and os.path.samefile(given, real)
+        except (OSError, ValueError):
+            same = False
+        if not same or linked_folder_refused(real, biz, home):
+            continue
+        eid = linked_entry_id(name, written)
+        if eid in seen:
+            continue
+        seen.add(eid)
+        pages = {}
+        block = e.get('pages')
+        if isinstance(block, dict):
+            for k, v in block.items():
+                if isinstance(k, str) and k in addon_ids and PAGE_KEY_RE.match(k) and k not in pages:
+                    found = _page_file_stat(real, v)
+                    if found:
+                        pages[k] = found
+        links = []
+        for row in (e.get('field_app') or [])[:LINKED_LINKS_MAX] if isinstance(e.get('field_app'), list) else []:
+            if isinstance(row, dict):
+                lname, url = _short_text(row.get('name')), row.get('url')
+                if lname and isinstance(url, str) and field_app_url_ok(url.strip()):
+                    links.append((lname, url.strip()))
+        out.append({'id': eid, 'name': name, 'via': _short_text(e.get('via')), 'show': show,
+                    'folder': real, 'pages': pages, 'field_app': links})
+    return out
+
+
+def linked_checked(folder, entry_id, addons_file=None):
+    """The one entry of the business folder's own manifest with id ENTRY_ID, checked now, or
+    None. Reads the manifest, the add-on list and the folder fresh on every call."""
+    folder = _real(folder)
+    layout, business, hq, _clash = find_layout(folder)
+    dp = data_paths(layout, hq)
+    rows, _found = read_addon_list(addons_file or default_addons_file())
+    ids = set(r.get('id') for r in rows if isinstance(r.get('id'), str))
+    for e in linked_entries(business, dp['manifest'], ids):
+        if e['id'] == entry_id:
+            return e
+    return None
+
+
+def linked_public(entries):
+    """What the page may know of ENTRIES: never a folder and never a field app address."""
+    return [{'id': e['id'], 'name': e['name'], 'via': e['via'], 'show': e['show'],
+             'modules': dict((k, {'file': os.path.basename(v[0])}) for k, v in sorted(e['pages'].items())),
+             'field_app': [{'n': i, 'name': n} for i, (n, _u) in enumerate(e['field_app'])]}
+            for e in entries]
 
 
 # ------------------------------------------------------------------ CONTINUITY.md
@@ -1184,6 +1479,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
             if _inside(pr, path) and (holder is None or len(pr) > len(holder[0])):
                 holder = (pr, p['id'])
         pages[aid] = {'file': os.path.basename(path), 'project': holder[1] if holder else None}
+    linked = linked_public(linked_entries(business, dp['manifest'], addon_ids)) if layout != 'ambiguous' else []
 
     return {
         'schema': SCHEMA,
@@ -1201,6 +1497,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
         'addons': addon_states(rows, installed, read_catalog()),
         'addons_file': {'path': addons_path, 'found': found},
         'home_pages': pages,
+        'linked': linked,
         'install': {'business_folder': business, 'merlin_files': hq, 'project_count': len(projects),
                     'construction_project_count': jobs['count']},
     }

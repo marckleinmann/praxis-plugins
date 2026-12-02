@@ -197,6 +197,35 @@ html[data-layout="top"] .framewrap{height:calc(100vh - 72px);margin-top:12px}
 .prebar .seg button{height:30px;padding:0 13px;font-size:12.5px;white-space:nowrap}
 html[data-layout="side"] .prebar{margin-top:12px}
 
+/* ---------- shared with you: the side menu section and the top menu's "Shared" list ---------- */
+.cl-h{margin:6px 10px 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--app-muted);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-co{display:flex;align-items:center;gap:8px;margin:2px 10px 8px;font:600 13px/1.3 var(--ui);color:var(--app-ink);min-width:0}
+.cl-co .mono{width:22px;height:22px;border-radius:6px;border:0;display:grid;place-items:center;font:700 10px/1 var(--ui);
+ background:var(--pill-act-border);color:var(--app-ink)}
+.cl-co .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nl.sub{padding-left:30px}
+.nl.sub span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html[data-rail="closed"] .rail .cl-h{display:none}
+html[data-rail="closed"] .rail .cl-co{justify-content:center;margin:2px 0 8px}
+html[data-rail="closed"] .rail .cl-co .nm{display:none}
+.shared-top{position:relative;display:flex}
+.shared-pop{position:absolute;z-index:40;top:calc(100% + 8px);right:0;width:max-content;min-width:200px;max-width:min(260px,86vw);
+ display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:12px;border:1px solid var(--app-rule);background:var(--app-surface);box-shadow:var(--elev)}
+.shared-pop .cl-h{margin-top:2px}
+.shared-pop .nl{width:100%}
+.shared-pop .cl-co ~ .cl-co{margin-top:8px}
+.shared-top>.nl[aria-current="page"]{background:var(--app-where-wash);border-color:var(--pill-info-border);color:var(--app-ink)}
+/* The top menu has room for the word only on a wide window: below 900px the button is its icon, as Guides and Settings are. */
+@media (max-width:900px){.shared-top>.nl{padding:0;width:34px;justify-content:center}.shared-top>.nl span{display:none}}
+/* With the Shared button the top menu needs its compact form sooner: the 620px form below 780px. */
+@media (max-width:780px){.topbar.with-shared{gap:2px;padding-left:10px}.topbar.with-shared .logo{margin-right:6px}
+ .topbar.with-shared .nl[data-nav]:not([aria-current]):not(.ic){padding:0;width:34px;justify-content:center}.topbar.with-shared .nl[data-nav]:not([aria-current]) span{display:none}
+ .topbar.with-shared .nl.gd span{display:none}.topbar.with-shared .nl.gd{padding:0;width:34px;justify-content:center}.topbar.with-shared .nl.gd .ext{display:none}
+ .topbar.with-shared .nl[data-nav]:not([aria-current]) .lk{display:none}}
+.prebar .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.prebar .chip{font:600 11.5px/1 var(--ui);padding:4px 8px;border-radius:999px;border:1px solid var(--pill-act-border);color:var(--app-act);white-space:nowrap}
+
 .toast{position:fixed;z-index:60;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 14px;border-radius:10px;background:var(--app-raised);border:1px solid var(--app-rule);
   box-shadow:var(--elev);font-size:12.5px;max-width:min(92vw,460px);transition:.2s}
 .toast.on{opacity:1;transform:translate(-50%,0)}

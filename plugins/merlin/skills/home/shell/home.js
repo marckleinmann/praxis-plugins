@@ -21,7 +21,8 @@
             "settings":    <address>,   saves both settings
             "open_url":    <address>,   opens an address in the computer's own browser
             "open_folder": <address>,   opens a project folder in Finder or File Explorer
-            "open_claude": <address>    starts a new Claude Code chat on a project folder
+            "open_claude": <address>,   starts a new Claude Code chat on a project folder
+            "open_field_app": <address> opens a field app address a shared folder's entry names
           },
           "addon_pages": {
             "<add-on id>": {"state": "activated" | "bought-not-installed" | "not-activated",
@@ -38,6 +39,11 @@
         }
       home.home_pages is {"<add-on id>": {"file", "project"}}: the page file's name and the "id"
       of the project whose folder holds it, or null. It never holds a path.
+      "linked" (optional) is a list, one entry per folder shared with this person:
+        {"id": 12 hex characters, "name", "via": text or null,
+         "modules": [{"id": <add-on id>, "url": <address of that module's page>}],
+         "field_app": [{"n": <link number>, "name"}]}
+      It never holds a folder or a field app address.
       A missing "settings" value means the default: menu "top", look "dark". A missing action
       means the page cannot do that thing; it says so in a short note and changes nothing.
 
@@ -53,6 +59,8 @@
         open_claude  id=<the same "id">; never a path. The browser pane drops claude:// links
                      a page opens itself, so every "Open in Claude" button asks the server,
                      which hands claude://code/new?folder=<that folder> to the computer.
+        open_field_app  e=<a "linked" entry's "id"> and n=<one of its field_app "n">; never an
+                     address. The server looks the address up and opens it in the browser.
       An action answers 204 when it worked. Any other answer, or no answer, shows the person
       a short "did not work" note.
 
@@ -109,7 +117,18 @@
 
    6. Addresses the page opens itself: #projects, #project/<name>, #settings,
       #<add-on id> and #<add-on id>/<sample id> inside the home (#jobs lands on #construction;
-      an address the home does not know shows Projects). Moving between them never reloads the page.
+      an address the home does not know shows Projects), and #shared/<entry id>/<add-on id>.
+      Moving between them never reloads the page.
+
+   7. Shared with you. With "linked" entries, the side menu gets a "Shared with you" section
+      below the add-on links: one row per entry (its first letter and its name), under it one
+      link per module (labelled with the add-on's label) and one per field app link (its name).
+      The top menu gets one "Shared" button that opens the same rows in a short list. A module
+      link opens #shared/<entry id>/<add-on id>: its "url" in a new frame, exactly as a page
+      from the business folder (merlin-home=1 and look added, the look message with target
+      "*", not inert, no tour), under a bar naming "<entry name> · <label>", "Shared through
+      <via>" and where it is read from. A field app link calls open_field_app. With no entries
+      neither the section nor the button shows.
 */
 (function () {
   'use strict';
@@ -134,7 +153,9 @@
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-    box: '<rect x="3" y="3" width="18" height="18" rx="3"/>'
+    box: '<rect x="3" y="3" width="18" height="18" rx="3"/>',
+    building: '<path d="M3 21h18M5 21V9l7-5 7 5v12"/>',
+    ext: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'
   };
 
   /* The 11 base skills, their groups and their "Say" lines. */
@@ -175,6 +196,7 @@
   var SETTINGS = { menu: 'top', look: 'dark' };
   var ACTIONS = {};
   var PAGES = {};
+  var LINKED = [];
   var state = { kind: 'reg', filt: 'all', frameKey: null, frameSrc: null, frameLive: false, framePage: false, tour: null };
 
   /* ---------------------------------------------------------------- small helpers */
@@ -883,6 +905,115 @@
     });
   }
 
+  /* ---------------------------------------------------------------- shared with you */
+
+  function cleanLinked(list) {
+    var hex = /^[0-9a-f]{12}$/;
+    return (Array.isArray(list) ? list : []).filter(function (e) {
+      return e && typeof e.id === 'string' && hex.test(e.id) && typeof e.name === 'string' && e.name;
+    }).map(function (e) {
+      return {
+        id: e.id, name: e.name, via: typeof e.via === 'string' && e.via ? e.via : null,
+        modules: (Array.isArray(e.modules) ? e.modules : []).filter(function (m) {
+          return m && typeof m.id === 'string' && typeof m.url === 'string' && m.url.indexOf('/h/') === 0;
+        }),
+        field_app: (Array.isArray(e.field_app) ? e.field_app : []).filter(function (f) {
+          return f && typeof f.name === 'string' && f.name && /^[0-9]{1,2}$/.test(String(f.n));
+        })
+      };
+    }).filter(function (e) { return e.modules.length || e.field_app.length; });
+  }
+
+  function moduleLabel(id) {
+    var a = ((HOME && HOME.addons) || []).filter(function (x) { return x && x.id === id; })[0];
+    return a && a.label ? a.label : id;
+  }
+
+  function moduleIcon(id) {
+    var a = ((HOME && HOME.addons) || []).filter(function (x) { return x && x.id === id; })[0];
+    return a && a.icon ? a.icon : 'box';
+  }
+
+  function findShared(eid, mid) {
+    var e = LINKED.filter(function (x) { return x.id === eid; })[0];
+    var m = e ? e.modules.filter(function (x) { return x.id === mid; })[0] : null;
+    return m ? { entry: e, module: m } : null;
+  }
+
+  function sharedRows(box, side) {
+    LINKED.forEach(function (e) {
+      var co = el('div', 'cl-co');
+      co.title = e.name;
+      add(co, el('span', 'mono', e.name.charAt(0).toUpperCase()), el('span', 'nm', e.name));
+      box.appendChild(co);
+      e.modules.forEach(function (m) {
+        var label = moduleLabel(m.id);
+        var link = el('a', 'nl sub');
+        link.href = '#shared/' + e.id + '/' + encodeURIComponent(m.id);
+        link.dataset[side ? 'nav' : 'shnav'] = 'shared/' + e.id + '/' + m.id;
+        link.dataset.tip = e.name + ' · ' + label;
+        if (!side) link.setAttribute('role', 'menuitem');
+        add(link, icon(moduleIcon(m.id)), el('span', null, label));
+        box.appendChild(link);
+      });
+      e.field_app.forEach(function (f) {
+        var link = el('a', 'nl sub');
+        link.href = '#';
+        link.setAttribute('role', side ? 'button' : 'menuitem');
+        link.dataset.fieldapp = e.id;
+        link.dataset.n = String(f.n);
+        link.dataset.tip = f.name + ' (opens the field app)';
+        link.setAttribute('aria-label', f.name + ', opens the field app in your browser');
+        add(link, icon('building'), el('span', null, f.name), icon('ext', 'ext'));
+        box.appendChild(link);
+      });
+    });
+  }
+
+  function drawShared() {
+    var on = LINKED.length > 0;
+    $$('.shared-links').forEach(function (box) {
+      box.textContent = '';
+      if (!on) return;
+      add(box, el('hr'), el('div', 'cl-h', 'Shared with you'));
+      sharedRows(box, true);
+    });
+    var top = $('#sharedTop'), pop = $('#sharedPop'), bar = $('.topbar');
+    if (top) top.hidden = !on;
+    if (bar) bar.classList.toggle('with-shared', on);
+    if (pop) {
+      pop.textContent = '';
+      if (on) { add(pop, el('div', 'cl-h', 'Shared with you')); sharedRows(pop, false); }
+    }
+    closePop();
+  }
+
+  function closePop() {
+    var pop = $('#sharedPop'), b = $('#sharedBtn');
+    if (pop) pop.hidden = true;
+    if (b) b.setAttribute('aria-expanded', 'false');
+  }
+
+  function togglePop() {
+    var pop = $('#sharedPop'), b = $('#sharedBtn');
+    if (!pop || !b) return;
+    var open = pop.hidden;
+    pop.hidden = !open;
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  var SHARED_LINE = 'Read from a folder shared with you, on this computer. If it is unshared, it leaves this menu.';
+
+  function drawSharedBar(found) {
+    var bar = $('#shbar');
+    if (!bar) return;
+    bar.hidden = !found;
+    if (!found) return;
+    $('#shT').textContent = found.entry.name + ' · ' + moduleLabel(found.module.id);
+    $('#shChip').textContent = found.entry.via ? 'Shared through ' + found.entry.via : 'Shared with you';
+    $('#shS').textContent = SHARED_LINE;
+  }
+
   /* ---------------------------------------------------------------- plugin frame */
 
   function stopTour() {
@@ -1015,6 +1146,15 @@
       if (a.dataset.nav === nav) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
+    $$('[data-shnav]').forEach(function (a) {
+      if (a.dataset.shnav === nav) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    var b = $('#sharedBtn');
+    if (b) {
+      if (String(nav).indexOf('shared/') === 0) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    }
   }
 
   function setKind(k) {
@@ -1047,9 +1187,24 @@
       p = findProject(name);
       if (!p) v = 'projects';
     }
-    if (!a && ['projects', 'project', 'settings'].indexOf(v) < 0) v = 'projects';
+    var sh = null;
+    if (v === 'shared' && parts.length === 3) {
+      var mid = '';
+      try { mid = decodeURIComponent(parts[2]); } catch (e) { mid = ''; }
+      sh = findShared(parts[1], mid);
+    }
+    if (!a && !sh && ['projects', 'project', 'settings'].indexOf(v) < 0) v = 'projects';
+    closePop();
+    drawSharedBar(null);
 
-    if (a && a.page) {
+    if (sh) {
+      showView('plugin');
+      drawBanner({ id: '', samples: [] }, false);
+      drawSharedBar(sh);
+      openFrame('shared|' + sh.entry.id + '|' + sh.module.id,
+        { name: sh.entry.name + ' · ' + moduleLabel(sh.module.id), page: sh.module.url }, false, null, true);
+      light('shared/' + sh.entry.id + '/' + sh.module.id);
+    } else if (a && a.page) {
       showView('plugin');
       drawBanner(a, false);
       openFrame(a.id + '|own', a, false, null, true);
@@ -1142,6 +1297,7 @@
     if (!HOME || typeof HOME !== 'object') { failed(); return; }
     ACTIONS = DATA.actions && typeof DATA.actions === 'object' ? DATA.actions : {};
     PAGES = DATA.addon_pages && typeof DATA.addon_pages === 'object' ? DATA.addon_pages : {};
+    LINKED = cleanLinked(DATA.linked);
     var s = DATA.settings || {};
     applyLook(s.look || H.getAttribute('data-mode'));
     applyMenu(s.menu || H.getAttribute('data-layout'));
@@ -1150,6 +1306,7 @@
     $('#dateLine').textContent = DAYS[now.getDay()] + ' · ' + MONTHS[now.getMonth()] + ' ' + now.getDate() + ', ' + now.getFullYear() + ' · ' + ((HOME.business && HOME.business.name) || '');
     $('#pfoot').textContent = 'Read from manifest.yaml, each project\'s CONTINUITY.md and TASKS.md · read ' + fmtTime(HOME.generated_at);
     drawMenu();
+    drawShared();
     drawSettings();
     route();
   }
@@ -1187,7 +1344,19 @@
       if (b) chooseSample(b.dataset.v);
     });
 
+    var sb = $('#sharedBtn');
+    if (sb) sb.addEventListener('click', function (e) { e.stopPropagation(); togglePop(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
+
     document.addEventListener('click', function (e) {
+      var fa = e.target.closest('[data-fieldapp]');
+      if (fa) {
+        e.preventDefault();
+        closePop();
+        act('open_field_app', { e: fa.dataset.fieldapp, n: fa.dataset.n });
+        return;
+      }
+      if (!e.target.closest('#sharedTop')) closePop();
       var g = e.target.closest('[data-guides]');
       if (g) { e.preventDefault(); openAddress(GUIDES); return; }
       var c = e.target.closest('[data-copy]');

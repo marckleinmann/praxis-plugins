@@ -31,6 +31,15 @@ What it answers, and nothing else:
                              comes from another website. This is the fifth thing the server does
                              beyond serving its own pages: it is read only, runs no program and
                              needs no key
+  /h/<id>/linked/<entry id>/<add-on id>/<file name>
+                             the one page file a `linked_folders:` entry of the same manifest
+                             names for that add-on, inside the folder the entry names, which may
+                             lie outside the business folder (a folder shared with this person,
+                             such as a Google Drive folder). The only file this server reads
+                             outside the business folder. The entry, its folder and every check
+                             of home_data.linked_entries are found again on every request, so a
+                             folder that is unshared or removed is refused at once. Same
+                             PAGE_CSP, same refusal from another website, read only
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -41,6 +50,11 @@ What it answers, and nothing else:
                              opens one project folder in Finder or File Explorer. The folder is
                              found by reading the business folder's own data again; a path is
                              never taken from the request
+  /h/<id>/__open-field-app?k=<key>&e=<entry id>&n=<link number>
+                             opens one field app address of a `linked_folders:` entry in the
+                             computer's own browser. The address is looked up in the manifest
+                             again and must be an https://fieldapp.praxisatwork.com/ address; an
+                             address is never taken from the request
   /h/<id>/__open-claude?k=<key>&id=<page id>
                              starts a new Claude Code chat on one project folder, by handing
                              claude://code/new?folder=<that folder> to the computer. The browser
@@ -61,6 +75,10 @@ card or null, "sample" (the address of its first sample page, or null), "samples
 addons/samples/<add-on id>/ (the same checks as for "sample"; [] when it names none), and
 "page": the /h/<id>/page/<add-on id>/<file name> address of the page file the manifest names
 for that add-on, or null. "state" stays the plugin's own state whether or not a page is named.
+
+data.json also carries "linked": one {"id", "name", "via", "modules": [{"id": <add-on id>, "url":
+<its /h/<id>/linked/ address>}], "field_app": [{"n", "name"}]} per `linked_folders:` entry that
+counts with show "shared", in manifest order. It never holds a folder or a field app address.
 
 One more thing runs while data.json is built, for an add-on that is activated and names a marker
 file (the file its project folders hold, such as job.json), and only one command per add-on. An
@@ -131,15 +149,18 @@ HOST = "127.0.0.1"
 SHELL_FILES = ("home.html", "home.css", "home.js", "fonts.css", "fonts-OFL.txt", "framed.js",
                "merlin-logo-master-dark.svg", "merlin-logo-master-light.svg")
 
-# The four actions, by the last part of their address, and the label each key is made from.
+# The five actions, by the last part of their address, and the label each key is made from.
 ACT_SETTINGS = "__settings"
 ACT_OPEN_URL = "__open-url"
 ACT_OPEN_FOLDER = "__open-folder"
 ACT_OPEN_CLAUDE = "__open-claude"
+ACT_OPEN_FIELD_APP = "__open-field-app"
 ACTIONS = {ACT_SETTINGS: "action:settings", ACT_OPEN_URL: "action:open-url",
-           ACT_OPEN_FOLDER: "action:open-folder", ACT_OPEN_CLAUDE: "action:open-claude"}
+           ACT_OPEN_FOLDER: "action:open-folder", ACT_OPEN_CLAUDE: "action:open-claude",
+           ACT_OPEN_FIELD_APP: "action:open-field-app"}
 ACTION_NAMES = {ACT_SETTINGS: "settings", ACT_OPEN_URL: "open_url", ACT_OPEN_FOLDER: "open_folder",
-                ACT_OPEN_CLAUDE: "open_claude"}
+                ACT_OPEN_CLAUDE: "open_claude", ACT_OPEN_FIELD_APP: "open_field_app"}
+ENTRY_ID = re.compile(r"\A[0-9a-f]{12}\Z")
 
 SITE = "https://www.praxisatwork.com/"
 SITE_HOST = "www.praxisatwork.com"
@@ -1013,7 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(segs) != 4 or segs[0] != "" or segs[1] != "h":
             return False
         rest = unquote(segs[3]).replace("\\", "/")
-        return rest == "page" or rest.startswith("page/")
+        return any(rest == r or rest.startswith(r + "/") for r in ("page", "linked"))
 
     def answer(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
         extra = dict(extra or {})
@@ -1128,6 +1149,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.sample(parts[1], parts[2:])
         if parts[0] == "page":
             return self.page(parts, business)
+        if parts[0] == "linked":
+            return self.linked(parts, business)
         if len(parts) == 1 and parts[0] in SHELL_FILES:
             return self.shell_file(parts[0])
         return self.refuse(404, "not found")
@@ -1199,6 +1222,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(404, "not found")
         self.answer(200, body, PAGE_TYPE)
 
+    def linked(self, parts, business):
+        """/h/<id>/linked/<entry id>/<add-on id>/<file name>: only the exact file the manifest's
+        `linked_folders` entry names for that module, its folder and every check found again on
+        every request. Read only, under PAGE_CSP like the page route."""
+        self.page_taken = True
+        if self.cross_site():
+            return self.refuse(403, "forbidden")
+        if len(parts) != 4 or not ENTRY_ID.match(parts[1]):
+            return self.refuse(404, "not found")
+        eid, aid, name = parts[1], parts[2], parts[3]
+        if aid not in addon_definitions(self.server.addons_file()):
+            return self.refuse(404, "not found")
+        entry = home_data().linked_checked(business, eid, addons_file=self.server.addons_file())
+        found = entry["pages"].get(aid) if entry else None
+        if not found or os.path.basename(found[0]) != name:
+            return self.refuse(404, "not found")
+        body = home_data().read_page_file(found[0], found[1])
+        if body is None:
+            return self.refuse(404, "not found")
+        self.answer(200, body, PAGE_TYPE)
+
     # ------------------------------------------------------------ data.json
 
     def data(self, fid, business):
@@ -1234,7 +1278,17 @@ class Handler(BaseHTTPRequestHandler):
             k = action_key(secret, act, fid)
             if k:
                 actions[key_name] = "/h/%s/%s?k=%s" % (fid, act, k)
-        doc = {"home": home, "settings": read_settings(), "actions": actions, "addon_pages": pages}
+        linked = []
+        for e in home.get("linked") or []:
+            if not isinstance(e, dict) or e.get("show") != "shared":
+                continue
+            mods = [{"id": aid, "url": "/h/%s/linked/%s/%s/%s" % (fid, e["id"], quote(aid, safe=""),
+                                                                 quote(m["file"], safe=""))}
+                    for aid, m in sorted((e.get("modules") or {}).items())]
+            linked.append({"id": e["id"], "name": e["name"], "via": e.get("via"), "modules": mods,
+                           "field_app": e.get("field_app") or []})
+        doc = {"home": home, "settings": read_settings(), "actions": actions, "addon_pages": pages,
+               "linked": linked}
         body = json.dumps(doc, ensure_ascii=False).encode("utf-8")
         self.answer(200, body, "application/json; charset=utf-8")
 
@@ -1252,7 +1306,7 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return self.server.run_bridge(argv, plugin_dir)
 
-    # ------------------------------------------------------------ the four actions
+    # ------------------------------------------------------------ the five actions
 
     def action(self, name, fid, business):
         """Nothing runs on HEAD, from another website, or without the right key."""
@@ -1296,6 +1350,18 @@ class Handler(BaseHTTPRequestHandler):
             if not path:
                 return self.refuse(404, "not found")
             url = "claude://code/new?folder=" + quote(path, safe="")
+            return self.answer(204) if self.server.open_url(url) else self.refuse(500, "not opened")
+        if name == ACT_OPEN_FIELD_APP:
+            eid, n = q.get("e", ""), q.get("n", "")
+            if not ENTRY_ID.match(eid or "") or not re.fullmatch(r"[0-9]{1,2}", n or ""):
+                return self.refuse(404, "not found")
+            entry = home_data().linked_checked(business, eid, addons_file=self.server.addons_file())
+            links = entry["field_app"] if entry else []
+            if int(n) >= len(links):
+                return self.refuse(404, "not found")
+            url = links[int(n)][1]
+            if not home_data().field_app_url_ok(url):
+                return self.refuse(400, "not an allowed address")
             return self.answer(204) if self.server.open_url(url) else self.refuse(500, "not opened")
         return self.refuse(404, "not found")
 
