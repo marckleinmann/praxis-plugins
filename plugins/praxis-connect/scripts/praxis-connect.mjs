@@ -483,7 +483,7 @@ function claudePath() {
   if (found.state === "app-copy") {
     say(`The claude command is the copy inside the Claude app, not on this computer's PATH. For this chat, use it by its full address: "${found.path}"`);
     say("Nothing to fix: this copy moves with each Claude update, so it is not added to the PATH.");
-    process.exitCode = 4;
+    // Exit 0: the command works, so the step must not show as failed in the Claude app (cloud PC, 2026-12-03).
     return;
   }
   say("The claude command is not installed on this computer.");
