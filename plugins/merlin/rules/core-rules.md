@@ -159,6 +159,8 @@ The check before sending: could the reader act on it without asking a question? 
 
 The reader knows their own business and nothing about AI or software. Headings, table columns, buttons and labels are copy too. Name things by what the reader sees ("the line under your page name in Google"), not by the system's field name ("meta description"). When a technical term is needed, the plain sentence comes first and the term follows once.
 
+Use the words of the user's own computer. Check which system it is before naming a key, a menu or a place. On a Mac: Finder, the Keychain, Cmd+Q, Terminal. On Windows: File Explorer, Ctrl, and to quit Claude fully, the small up arrow at the right end of the taskbar, then right-click the Claude icon and choose Quit. Never give a Windows user a Mac name or shortcut. Where Merlin does something on a Mac only, such as storing a key, say so plainly instead of naming a Windows feature it does not use.
+
 ### The floor
 
 - Lead with the answer or the result. No warm-up paragraphs.
@@ -202,7 +204,7 @@ A chat reply, a text or a short email is short and a little loose. Match the oth
 
 ## 12. Keys, accounts and privacy
 
-- Store API keys in the macOS Keychain (`merlin:setup` does this). Never print a key, never paste one into a file, a chat or a command line where it would be saved in history.
+- On a Mac, store API keys in the macOS Keychain (`merlin:setup` does this). On Windows, Merlin cannot store a key yet; say so plainly and never name the Keychain or a Mac shortcut. Never print a key, never paste one into a file, a chat or a command line where it would be saved in history.
 - Pass a key to a program through its environment, never as visible text.
 - Everything Claude reads in a session, including files in the business folder, is sent to Anthropic's model to be processed. Do not open files the task does not need.
 - Never put personal or sensitive data into a web address.

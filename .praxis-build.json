@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.6.5",
-      "hash": "c163a7582e8a40cd2d3dce17dfb37294c66f253c2316f5b3d0d6d5273afa08e8",
+      "version": "1.6.6",
+      "hash": "174be641c09f52d61c9771a51dc6e6320d42c31c46b5ddb9cb3c7b5b5ac51574",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "00477d889e08e5d1c25083a2e9625b80c4b351e2c3cba16e0d7fbec12e825bfe",
-        ".codex-plugin/plugin.json": "4f35e1a4dec46d0652523affdc4f401b5c9e4c147b4962f809f88a1cf5b2a864",
+        ".claude-plugin/plugin.json": "66602e08333aae84ec02bba328ffb5ed39f06a7b553ebedcb7c2ee683cda6442",
+        ".codex-plugin/plugin.json": "1e37b213d59d027f32b65ec42ea2a2bae248ae5663d88a22fce7e04cd2e1a60b",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -42,8 +42,8 @@
         "lib/engine/triage-tasks/tasklists.py": "576c69eedeec9b4d675fdec079d62e42af696a23d19e52a5a55823d70bac7b3b",
         "lib/engine/triage-tasks/triage.py": "de7aad4bcc99f066a1be16134a5acfa7306d4d2f3ec8a9dad168cbff62d725ca",
         "output-styles/merlin.md": "7d213ae0965bafafa5e5ab014a68de490383c6a71db3f106f852ffcadbe0e7d2",
-        "rules/core-rules.md": "39f94843826ade8dc5bd6a6425f87f843fe6236d5e5829843d8a1905496fa3db",
-        "rules/digest.md": "c19d3aa61af6dc330f8341570050c589782615cfd5001e14aaaba52bd8c1f64d",
+        "rules/core-rules.md": "cfbec321197cc707f167b710c7ecca86ed13e9899fd27bbe5bd9e9a2fe396a92",
+        "rules/digest.md": "953b2249d4f0ee49e846c00ca8abac003600c5e5ad78cf49869740ccba1d77fc",
         "skeleton/HQ/context/ABOUT-ME/README.md": "335b24af3698375bb24d53679da7e4e471f3041a6caac3b31c1e6f900fd47d74",
         "skeleton/HQ/context/ABOUT-ME/email-template.html": "0a9e57496c9a88fa2166904cfa70b9384a639e3c1c57d0529176159a1d47ad8a",
         "skeleton/HQ/context/memory/businesses/README.md": "c2cda9f6034d07ff479d8902e28d4f91331861614709f12260340fbf0aab4109",
@@ -81,39 +81,39 @@
         "skills/meeting-dissect/scripts/coverage.py": "032025ac3f323cd353a72fcf47467fefc3592aa2ac0f76eb2bd2726b667abc54",
         "skills/meeting-dissect/scripts/diff_passes.py": "d654bbe2d3f96d06ae9db92496dc07c0cf1e117239b5cd520e00e933dd236c21",
         "skills/meeting-dissect/scripts/dissect_lib.py": "554044a9e0ed175251f35a6dfb8a6b0c9a53e07d2c7257a6b4b25630fa6b87c2",
-        "skills/meeting-dissect/scripts/granola_screenshots.py": "adc4afe8b37548b9d0b7fe4ff1dd50651f8c07a904f06c250ee628b2fc2edd91",
+        "skills/meeting-dissect/scripts/granola_screenshots.py": "94b3b014ea2d3f8871827d48f88f4e0e6626fb7b79899f7f0d62e88c4d79f4f2",
         "skills/meeting-dissect/scripts/validate.py": "3877d888a30bd0b5f3d7644f82ceac6f3eebee5f8c62a8d8bc9c515aa701560f",
         "skills/project-from-folder/SKILL.md": "39dc8b5d77bba9c08af01d0de9c74ffeb8a94c55b989114e6fbef37188dff269",
         "skills/project-from-folder/scripts/inventory.py": "36eca48429c7efc3b80f26a4a75dcbc756c4d84472672029f31d1e21b1e69d19",
         "skills/project-from-folder/scripts/write_project.py": "17ab2a5b22093e9cd3a07bf9dc01d46720331ee917c2672e325ac923977fdc31",
         "skills/project-setup/SKILL.md": "4643bb324bae67a321a819dce534eadab5541dcd7b81d6ac9ab94bec94ef5be3",
         "skills/project-setup/scripts/adopt.py": "e64bfd171790df26e2bd7f26952b9b2284c13249bf6ea9ae9611953ae78806bb",
-        "skills/project-setup/scripts/copy_in.py": "239b67161eff2740305b17c60166e5b86ee47f197958f422b8df972eedd1117d",
+        "skills/project-setup/scripts/copy_in.py": "9210d0e490ed3ecef1c3c577a678c26b04ce74824f674dfa873019bdf4f3fd83",
         "skills/rules/SKILL.md": "492faceb0f608933e4f1586d3a75fd7726162a98efa3129eb3d6957a6b988498",
         "skills/save-and-close/SKILL.md": "b8a23e0b4df8768036778caf01276aef46b4dc528abfd10808333771bce7a0d3",
         "skills/save-and-close/continuation.md": "d59e073428354a2d7c99e337e48871eb48450c9c31faae3762402f61fd051b90",
-        "skills/setup/SKILL.md": "ddbc50261cb9dda8ee8a26b67172c928d1c39934509d4037850bfc63e3a74ce6",
+        "skills/setup/SKILL.md": "ac47b608bdf37ea51218ad10e4f5f110bb595062816d7319fc72f8aa39b84797",
         "skills/setup/scripts/forms.py": "a056fe1a7352f5975ad1e8fb3fc0bc25c334658b952c8da5c3c38a3d6c6a873e",
         "skills/setup/scripts/known-hashes.json": "bfc29a3521aba599bf1aa2b715a9ea4b7b4981eddd5a460c1b1972184b68fd8f",
         "skills/setup/scripts/node_pkg.sh": "3ab1c2a6cfb1f62062bf120049b1a7036e2f884c54111cb5d115533ba9e3cd2e",
-        "skills/setup/scripts/setup.py": "97658946bdfe2a944722e6e1dcacb9bb792ad6ea70592592b1a23774bef54a09",
-        "skills/setup/scripts/setup.sh": "c926ce3fdaa3369026300033171f51041d504205f41db9d4092c4d34de02e3f4",
+        "skills/setup/scripts/setup.py": "18f639947659910d70727a4b0689e0111efe9c7b430567ce44c9e3b0f719645d",
+        "skills/setup/scripts/setup.sh": "35b4689a390b93ebbb0ca6dc7546e3e15319f6ff3b7d41b090c5a300239eca1b",
         "skills/task-management/SKILL.md": "34732dc0bef952b5d35fc486048b371d013439622c8f60605d6a67dce5f0396b",
         "skills/task-management/per-folder.md": "6e02acbe1eba03cdbdbee0667726191934cc64059c058472dc4e5db40eb8db4f",
         "skills/task-management/stale-triage.md": "739576ceef3799ba37368c6dabedcf0fea879e7ce4d20117d30012e66219fd03"
       }
     },
     "praxis-connect": {
-      "version": "1.3.1",
-      "hash": "45d020fcab1e7231d8b0895da651b950a427f38a78bfaea2d815e5ac6d2e9033",
+      "version": "1.3.4",
+      "hash": "7287f7e7b4ff76dbe12a2d0ea347904d5997b72a27de5287931c53c43e50362d",
       "skills": [
         "connect"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "4ded3c6cd43b01078e4b8382d6a7f2bca7f8164a7add37330be96e2bcc22c15b",
-        ".codex-plugin/plugin.json": "1b4ade21aeb14eaf8fd44bf4e84cb8f8023cf4451b6e5852aaddb3ad01ec4875",
-        "scripts/praxis-connect.mjs": "cb36402f12a1ddb3b09322d81f1b913b613c93f73abe8c016f0a319a5e17e4dd",
-        "skills/connect/SKILL.md": "942a2581192749753beb47208a8d820a45654db84fe06bd3bea7e893763fefe2"
+        ".claude-plugin/plugin.json": "df3aadbad11d0594deb6b45433825b4be96e36f95365709fd15477dc5da38ba4",
+        ".codex-plugin/plugin.json": "f23064b781e16875e6153e903b78a64ae71f50505539e9ff1848fc4e8e782a29",
+        "scripts/praxis-connect.mjs": "3cff6c56be34fec1aa6e6c7324aa9044701cd2df65cecb564fbcb3e1a5def814",
+        "skills/connect/SKILL.md": "9ae62b338a13a3016fd6b2603c935a848698451b4c19780dc2abd98a27b0ce78"
       }
     }
   }

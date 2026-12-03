@@ -28,7 +28,7 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    - Mac with Homebrew (`brew` runs): `brew install node`.
    - Mac without Homebrew: make a new empty temp folder. Download `SHASUMS256.txt` from https://nodejs.org/dist/latest-v24.x/ and the `.pkg` file it lists into that folder, and check the `.pkg` with `shasum -a 256 -c` against its line. On a match, `open` the `.pkg` and tell them to click through the installer and enter their Mac password. On a mismatch, stop and give the nodejs.org link instead.
 
-   Then tell them to quit and reopen the Claude app fully, start a new chat in the same folder, and say "connect this computer" again. Stop here until `node --version` shows v24 or later.
+   Then tell them to quit and reopen the Claude app fully (on a Mac, press Cmd+Q; on Windows, click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit; if Claude is not there, end every Claude entry in Task Manager, which Ctrl+Shift+Esc opens), start a new chat in the same folder, and say "connect this computer" again. Stop here until `node --version` shows v24 or later.
 
 1. **Check first.** Run:
 
@@ -50,21 +50,27 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
 
    **Hard rule: always show the full address from the `Open:` line, word for word, on its own line as a clickable link, every time you show the code.** The address already ends in `?code=<code>`. Copy it exactly as printed; never shorten it, rebuild it, or drop it. A code with no address leaves the person stuck, because the code alone does nothing. If you cannot see the `Open:` line, run `link` again rather than showing the code alone.
 
-   Say this, with the real address and code filled in:
+   **Open the page in Chrome, never in the Claude browser.** The Praxis sign-in page has a security check that blocks the Claude browser panel. Before you show the message, open the address in Chrome yourself:
 
-   > Open this page to connect this computer:
+   - Mac: `open -a "Google Chrome" "<address>"`
+   - Windows: `powershell.exe -NoProfile -Command "Start-Process chrome '<address>'"`
+
+   If that fails (Chrome is not installed, or the command errors), open nothing; the message below tells the person to paste the address into Chrome. Never open the address with the Claude browser tools.
+
+   Say this, with the real address and code filled in. This is the **step 2 message**; step 3 repeats it word for word when a code runs out:
+
+   > Open this page in **Chrome** to connect this computer. If I opened it for you, it is already in a Chrome tab. Don't open it in the Claude browser: Praxis's sign-in blocks it there.
    >
    > https://fieldapp.praxisatwork.com/connect?code=ABCD-2345
    >
-   > Your code is **ABCD-2345**. You do not need to type it anywhere unless the page asks for it.
+   > Your connection code is **ABCD-2345**. It is already in the address, so type it only if the page asks for it. It works for 10 minutes.
    >
-   > 1. Open the page and sign in with your email.
-   > 2. If the page shows a code box, check it shows the same code as here, then press **Check the code**.
-   > 3. Check the computer's name looks right, then press **Connect this computer**.
+   > 1. Sign in with your email. Signing in tells Praxis which account this computer joins.
+   > 2. Praxis emails you a different code to sign in. Type that one only on the sign-in screen. Your connection code is the one here in this chat.
+   > 3. If the page shows a code box, check it shows the same connection code as here, then press **Check the code**.
+   > 4. Check the computer's name looks right, then press **Connect this computer**.
    >
-   > The code works for 10 minutes.
-   >
-   > **➡️ Next: open the page above, sign in, and press Connect this computer.**
+   > **➡️ Next: open the page above in Chrome, sign in, and press Connect this computer.**
 
    This code links **this computer** only. It has nothing to do with the Praxis field app on a phone: the field app needs only a sign-in, never a code. Do not mention the field app here.
 
@@ -74,11 +80,12 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    node "<plugin-root>/scripts/praxis-connect.mjs" link --wait
    ```
 
-   While it waits, say one line with the full address again, word for word, as a clickable link: "Waiting for you to press Connect this computer on https://fieldapp.praxisatwork.com/connect?code=ABCD-2345". The person must never have to ask for the address.
+   While it waits, say one line with the full address again, word for word, as a clickable link: "Waiting for you to press Connect this computer on https://fieldapp.praxisatwork.com/connect?code=ABCD-2345 (open it in Chrome)". The person must never have to ask for the address.
 
    - "Connected": tell the person which account this computer is now linked to.
-   - "Still waiting": show the full address again, ask whether they pressed **Connect this computer**, then run the same command again.
-   - "expired" or any other message: show the message in plain words and offer to start again from step 2.
+   - "Still waiting": show the full address again and say to open it in Chrome, ask whether they pressed **Connect this computer**, then run the same command again.
+   - "expired": the code ran out. Say so in one line, then run `link` again at once, with no question, to get a fresh code. Open the new address in Chrome as in step 2, then repeat the step 2 message word for word, with the new address and the new code in bold. Never send the person back to an older message, and never show only the new code. Then run `link --wait` again.
+   - Any other message: show the message in plain words and offer to start again from step 2.
 
 4. **Show the settings change, then ask.** Run:
 
@@ -94,7 +101,7 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    node "<plugin-root>/scripts/praxis-connect.mjs" settings --write
    ```
 
-   Then go straight on to step 6 in the same reply. Connecting is not finished here: the person still needs step 6's words, and nothing else tells him to quit Claude.
+   Then go straight on to step 6 in the same reply. Connecting is not finished here: the person still needs step 6's words, and nothing else tells them to quit Claude.
 
    On anything else, stop and tell them they can say "connect this computer" again whenever they are ready.
 
@@ -102,7 +109,7 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
 
    > This computer is connected. Claude reads the new setting only when it starts, so one more step:
    >
-   > 1. Quit Claude fully. On a Mac, press Cmd+Q. On Windows, click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit.
+   > 1. Quit Claude fully. On a Mac, press Cmd+Q. On Windows, click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit. If Claude is not there, press Ctrl+Shift+Esc to open Task Manager, click each Claude entry (under Apps and under Background processes), and press End task.
    > 2. Open Claude again.
    > 3. Start a new chat in the same folder.
    >
@@ -124,6 +131,23 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
    - Not connected, or connected with the settings entry missing: first write this one line to the person, as text, before any other command runs: "This computer is not fully connected to your Praxis account yet, so I'm doing that first." Then go to step 1 of the steps above in the same reply. Ask the person to type nothing: its "Say: connect this computer." line does not apply here.
    - Connected, but it prints a message about the account instead of "Account active": go to step 7 below.
    - It could not reach Praxis: say so in one line, and ask them to say the same words again once the internet is back. Stop.
+
+   Then check that Claude's own command works on this computer, because every step below runs it. Run `claude --version`. If it prints a version, go on to step 2. Only if it fails (for example "claude is not recognized" on Windows, or "command not found" on a Mac), run:
+
+   ```bash
+   node "<plugin-root>/scripts/praxis-connect.mjs" claude-path
+   ```
+
+   - "is ready": the command is there, so the failure was something else. Show the person what `claude --version` printed, in plain words, and stop.
+   - "installed but not on this computer's PATH": the PATH is the list of folders a computer searches for commands, and Claude's folder is missing from it. For the rest of this chat, run every `claude` command below by the full address the script printed, in quotes, in place of the word `claude` (in PowerShell, put `&` and a space before the quoted address). Run `"<full address>" --version` once to check it works before going on. Then tell the person in one line, and show the fix command it printed exactly as printed:
+     - Windows: "Claude's command is installed but Windows can't find it by name. To fix that for good, open PowerShell from the Start menu, paste this line, press Enter, then quit and reopen Claude." Running it changes a Windows setting, so never run it yourself; the person runs it.
+     - Mac: "Claude's command is installed but your Mac can't find it by name. To fix that for good, add this line to the file ~/.zshrc in your home folder, then quit and reopen Claude." Never edit that file yourself.
+     Go on to step 2 in the same reply; the fix can wait until the install is done.
+   - "not installed": install nothing. Show the person Claude's own install command for their computer, in its own code block, and say in one line where to run it:
+     - Windows: "Open PowerShell from the Start menu, paste this line and press Enter." The line: `irm https://claude.ai/install.ps1 | iex`
+     - Mac: "Open Terminal, paste this line and press Enter." The line: `curl -fsSL https://claude.ai/install.sh | bash`
+
+     Then they quit and reopen Claude, start a new chat in the same folder, and say "install my Praxis plugins" again. Stop.
 
 2. **Read what this account may install.** Run:
 
@@ -181,10 +205,10 @@ When they say "install my Praxis plugins", "install my Praxis tools", "install M
 ## Checking or disconnecting
 
 - **"Is this computer connected?"** Run `status` (the command in step 1) and report what it says in plain words. Then stop: this check connects nothing and installs nothing.
-- **"Disconnect this computer."** First show what will happen: the key on this computer is deleted, and the Praxis entry comes out of `~/.claude/settings.json`. Ask for a yes. On yes, run:
+- **"Disconnect this computer."** First show what will happen: the key on this computer is deleted, and the Praxis entry comes out of Claude's settings file (`~/.claude/settings.json` on a Mac, `C:\Users\<your name>\.claude\settings.json` on Windows). Ask for a yes. On yes, run:
 
   ```bash
   node "<plugin-root>/scripts/praxis-connect.mjs" unlink --settings
   ```
 
-  Then tell them to press **Remove** next to this computer on https://fieldapp.praxisatwork.com/connect, so the account's list matches.
+  Then tell them to open https://fieldapp.praxisatwork.com/connect in Chrome (Praxis's sign-in blocks the Claude browser) and press **Remove** next to this computer, so the account's list matches.

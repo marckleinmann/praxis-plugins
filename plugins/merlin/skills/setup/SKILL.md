@@ -21,7 +21,7 @@ not fill it in), leave `--data` off: the script then reads the folder from
 
 **Two rules for every step.** Explain what a step changes before it changes it. A
 step that writes outside the business folder (Claude Code settings, the Codex
-file, the Keychain) runs only after the user says yes to that step. The one exception
+file, the Mac Keychain) runs only after the user says yes to that step. The one exception
 is installing Node in step 1, which is told and then done.
 
 **The next line.** During setup and when it ends, every reply ends on one line saying what the
@@ -62,8 +62,11 @@ are three separate one-time steps, each in its own chat. This setup never offers
        `DOWNLOAD FAILED`, nothing was opened: stop and give the user the nodejs.org
        link it prints. Never open a downloaded installer any other way.
 
-     Then tell the user to quit and reopen the Claude app fully and start a new chat
-     in the same folder. Node is ready once `node --version` shows v24 or later. Go on
+     Then tell the user to quit the Claude app fully, reopen it and start a new chat
+     in the same folder. Give the quit step for their computer: on a Mac, press Cmd+Q;
+     on Windows, click the small up arrow at the right end of the taskbar, right-click
+     the Claude icon, and choose Quit. Closing the window alone leaves Claude running
+     on Windows. Node is ready once `node --version` shows v24 or later. Go on
      with step 2 in this chat: the rest of setup does not need Node.
 2. **Choose the business folder.** Run `bash <setup> --check --data "${user_config.data_dir}"`
    and read the report. It writes nothing.
@@ -213,11 +216,15 @@ are three separate one-time steps, each in its own chat. This setup never offers
    leave drafts) and a meeting recorder such as Granola (for `merlin:meeting-dissect`
    to fetch transcripts). Claude cannot connect them for the user. Say which ones
    this session can see, and give the path for any that are missing.
-8. **Keys (only if a plugin asks for one).** The core needs no keys. When an add-on
-   plugin needs one, have the user type the key into their own Terminal, never into
-   this chat: `bash <setup> --key-store NAME`, then paste the key and press
+8. **Keys (only if a plugin asks for one).** The core needs no keys. On a Mac, when an
+   add-on plugin needs one, have the user type the key into their own Terminal, never
+   into this chat: `bash <setup> --key-store NAME`, then paste the key and press
    Control-D. Check it with `bash <setup> --key-check NAME`, which prints only `ok`
    or `missing`. Keys live in the macOS Keychain under the service name `Merlin`.
+   On Windows, Merlin cannot store a key yet: `--key-store` stores nothing and says
+   so, and `--key-check` prints `missing`. Do not name the Keychain or Terminal to a
+   Windows user, and do not tell them Merlin uses Credential Manager. Say plainly
+   that key storage is Mac only for now.
 9. **Codex (optional).** Run `bash <setup> --codex-status`. If Codex is present and
    Merlin's start-up hook is not trusted there, explain the two routes: trust the
    hook once in Codex (type `/hooks` in Codex and trust Merlin's), or let setup add

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy a folder from elsewhere on this Mac into the business folder, as a new project folder.
+"""Copy a folder from elsewhere on this computer into the business folder, as a new project folder.
 
     python3 copy_in.py --where-json JSON_OR_PATH --from FOLDER --as NAME          preview
     python3 copy_in.py --where-json JSON_OR_PATH --from FOLDER --as NAME --yes    copy
@@ -165,7 +165,7 @@ def place_reason(src):
     """Why SRC is a place that is never copied whole, or None."""
     h = canon(home())
     if src == os.sep:
-        return 'it is the top of this Mac\'s disk'
+        return 'it is the top of this computer\'s disk'
     if src == h:
         return 'it is your home folder itself'
     if within(h, src):
@@ -321,10 +321,11 @@ def report(src, target, s, stale):
         warnings.append('%s is a special system item (a %s), not a document, so it is left out.'
                         % (x['path'], x['kind']))
     for r in s['unreadable']:
-        warnings.append('%s cannot be opened by your account on this Mac, so the copy would stop there. Make '
-                        'it readable first, for example in Finder with Get Info, then try again.' % r)
+        warnings.append('%s cannot be opened by your account on this computer, so the copy would stop there. Make '
+                        'it readable first (on a Mac in Finder with Get Info, on Windows in File Explorer with Properties), '
+                        'then try again.' % r)
     if in_cloud(src):
-        warnings.append('The folder is inside a cloud-storage folder. A file kept online only is not on this Mac '
+        warnings.append('The folder is inside a cloud-storage folder. A file kept online only is not on this computer '
                         'yet, so the copy cannot read it and stops. Make the folder available offline first.')
     if size > BIG:
         warnings.append('The folder holds %s, over 2 GB. The copy takes that much space in the business folder '
@@ -488,7 +489,7 @@ def copy_in(w, business, name, src, s, stale):
         if s['unreadable']:
             # A folder that cannot be listed would otherwise be copied empty, and the check below
             # only sees files it listed. Stop before anything is written.
-            raise CopyFailed(s['unreadable'][0], 'your account on this Mac cannot open it', own=False)
+            raise CopyFailed(s['unreadable'][0], 'your account on this computer cannot open it', own=False)
         copy_tree(src, tmp, s)
         if os.path.lexists(target):
             raise CopyFailed('.', 'something with that name appeared in the business folder during the copy',

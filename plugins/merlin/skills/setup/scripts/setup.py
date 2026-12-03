@@ -19,7 +19,7 @@ Modes (one per run):
                           when no usable name is given). Reports a prepared folder (one that
                           already holds Merlin's starter files), and `looks like a project` when the
                           open folder holds brief.md, CONTINUITY.md or CLAUDE.md, with its parent when
-                          the parent could be offered. When this Mac already has a business folder,
+                          the parent could be offered. When this computer already has a business folder,
                           prints `existing business folder: <path>` and nothing else to choose.
                           Each folder it names gets an `HQ in plain words:` line: the
                           <folder name>-HQ setup creates inside it, the HQ already there, or an
@@ -33,7 +33,7 @@ Modes (one per run):
   --choose DIR [--yes]    record DIR as the business folder: create it if needed and
                           write the pointer ~/.merlin/instance.json (preview without --yes).
                           Refuses when --data (the plugin option) names a different folder, and
-                          when this Mac already has a business folder (the option or the pointer
+                          when this computer already has a business folder (the option or the pointer
                           names a folder whose about-me holds more than its starter files) and DIR is
                           another one: that is the change-folder step, --change-to.
   --change-to DIR [--yes] [--name N]
@@ -69,8 +69,9 @@ Modes (one per run):
                           lane file ~/.claude/merlin-task-lane and one lanes entry in the
                           manifest (preview without --yes). Off otherwise: says so, writes nothing
   --key-store NAME        store a key in the macOS Keychain, service "Merlin"; the value
-                          is read from stdin and never printed
-  --key-check NAME        print "ok" or "missing", never the value
+                          is read from stdin and never printed. Mac only: on Windows it
+                          stores nothing and says so
+  --key-check NAME        print "ok" or "missing", never the value (always "missing" off a Mac)
   --explain-memory        print the plain-words note about Claude Code's own memory
   --where                 print the business folder, its HQ folder (where Merlin's own files sit)
                           and every data path, as JSON. With no HQ yet, new_hq names the one
@@ -378,7 +379,7 @@ def tilde(p):
 
 
 def dropbox_roots():
-    """Every Dropbox folder on this Mac, real paths, the plain `Dropbox` folder first."""
+    """Every Dropbox folder on this computer, real paths, the plain `Dropbox` folder first."""
     cands = []
     cs = home('Library', 'CloudStorage')
     if os.path.isdir(cs):
@@ -626,7 +627,7 @@ def open_folder_check(raw, allow_missing=False):
     p = canon(raw.strip())
     h = canon(home())
     if not os.path.isdir(p) and (not allow_missing or os.path.lexists(p)):
-        return False, 'it is not a folder on this Mac'
+        return False, 'it is not a folder on this computer'
     if p == h:
         return False, 'it is your home folder itself'
     if is_within(h, p):
@@ -879,7 +880,7 @@ def folder_status(path):
     return ['It exists and is empty.']
 
 
-ONE_MAC = ('Use the business folder from one Mac at a time: two Macs writing to it at once can leave '
+ONE_MAC = ('Use the business folder from one computer at a time: two computers writing to it at once can leave '
            '"conflicted copy" files.')
 CHANGE_STEP = 'say: change my business folder'
 
@@ -902,7 +903,7 @@ def holds_about_me(d):
 
 
 def existing_business(option):
-    """The business folder this Mac already uses, or None. Pointer-based only, never a disk search:
+    """The business folder this computer already uses, or None. Pointer-based only, never a disk search:
     the folder the plugin option names, else the one the pointer names, when it is there and its
     about-me holds a file other than its starter files, or when it holds two HQ folders. A folder named as an
     HQ stands for its business."""
@@ -959,7 +960,7 @@ def hq_words(d):
 def suggest(name, open_dir, drive_icloud, option=None):
     """Print the folders to offer, in order: the open folder, then a backed-up place. Writes nothing.
 
-    When this Mac already has a business folder, name it and offer nothing else."""
+    When this computer already has a business folder, name it and offer nothing else."""
     existing = existing_business(option)
     if existing:
         say('existing business folder: %s' % existing)
@@ -969,7 +970,7 @@ def suggest(name, open_dir, drive_icloud, option=None):
         hq = hq_words(existing)
         if hq:
             say('HQ folder in plain words: %s' % hq)
-        say('This Mac already has a business folder, with notes about you in it. Merlin uses one business '
+        say('This computer already has a business folder, with notes about you in it. Merlin uses one business '
             'folder. Setup can run again on that folder. To use a different folder instead, %s.' % CHANGE_STEP)
         return 0
     folder = suggest_name(name)
@@ -1001,10 +1002,10 @@ def suggest(name, open_dir, drive_icloud, option=None):
     else:
         docs = canon(home('Documents'))
         path = os.path.join(docs if os.path.isdir(docs) else canon(home()), folder)
-        say('Backed-up place: none found (no Dropbox on this Mac)')
+        say('Backed-up place: none found (no Dropbox on this computer)')
         say('Suggested business folder: %s' % tilde(path))
         say('Suggested in plain words: a folder named "%s" in your %s. Make sure it is backed up, for '
-            'example with Time Machine.' % (folder, 'Documents folder' if os.path.isdir(docs) else 'home folder'))
+            'example with Time Machine on a Mac or File History on Windows.' % (folder, 'Documents folder' if os.path.isdir(docs) else 'home folder'))
     for ln in folder_status(path):
         say(ln)
     hq = hq_words(path)
@@ -1062,7 +1063,7 @@ def choose(root, target, option, yes):
         return 2
     existing = existing_business(option)
     if existing and not same_business(want, existing):
-        say('setup: this Mac already has a business folder, %s, with notes about you in it. Merlin uses one '
+        say('setup: this computer already has a business folder, %s, with notes about you in it. Merlin uses one '
             'business folder, so setup does not record a second one. Setup can run again on %s. To use %s '
             'instead, use the change-folder step (%s). Nothing was written.' % (existing, existing, want, CHANGE_STEP))
         return 2
@@ -2319,7 +2320,19 @@ def codex_block(data, yes):
 
 # ------------------------------------------------------------------ Keychain
 
+KEYS_NOT_HERE = ('Keys: storing a key is built for a Mac only so far, where keys go in the macOS Keychain. '
+                 'This computer is not a Mac, so nothing was stored. Windows has its own store, Credential '
+                 'Manager, but Merlin does not use it yet.')
+
+
+def keys_supported():
+    return sys.platform == 'darwin'
+
+
 def key_store(name):
+    if not keys_supported():
+        say(KEYS_NOT_HERE)
+        return 1
     if not re.match(r'^[A-Za-z0-9_.-]+$', name):
         say('Keys: the key name may use letters, digits, dot, dash and underscore only. Nothing was stored.')
         return 2
@@ -2343,6 +2356,9 @@ def key_store(name):
 
 
 def key_check(name):
+    if not keys_supported():
+        print('missing')
+        return 0
     r = subprocess.run(['security', 'find-generic-password', '-a', name, '-s', KEYCHAIN_SERVICE],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print('ok' if r.returncode == 0 else 'missing')
@@ -2472,7 +2488,7 @@ def remove(data, yes, keys):
             with open(CODEX_AGENTS, 'w', encoding='utf-8') as f:
                 f.write(rest)
         say('Codex: the Merlin block was removed from ~/.codex/AGENTS.md.')
-    for k in keys:
+    for k in (keys if keys_supported() else []):
         r = subprocess.run(['security', 'delete-generic-password', '-a', k, '-s', KEYCHAIN_SERVICE],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         say('Keys: %s %s.' % (k, 'deleted' if r.returncode == 0 else 'was not in the Keychain'))

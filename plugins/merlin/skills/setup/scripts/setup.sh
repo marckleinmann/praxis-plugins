@@ -36,7 +36,7 @@ prereqs() {
   if command -v git >/dev/null 2>&1; then
     echo "[ok]       git: $(git --version 2>/dev/null)"
   elif is_windows; then
-    echo "[missing]  git: not found. Install Git for Windows: ask Claude in the Code tab to run winget install --id Git.Git -e --source winget, or download it from git-scm.com. Then quit and reopen the Claude app and run Merlin's setup again."
+    echo "[missing]  git: not found. Install Git for Windows: ask Claude in the Code tab to run winget install --id Git.Git -e --source winget, or download it from git-scm.com. Then quit the Claude app fully (click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit), reopen it, and run Merlin's setup again."
     missing=1
   else
     echo "[missing]  git: not found. On a Mac, macOS offers Apple's free command line developer tools in a window: click Install, wait for it to finish, then run Merlin's setup again."
@@ -48,10 +48,10 @@ prereqs() {
     echo "[fix]      python3: Python is installed as \"python\", but Merlin's skills run \"python3\". Run bash setup.sh --python3-copy to see the one-file fix: a copy of python.exe named python3.exe, beside it. It runs only after the user's yes."
     missing=1
   elif [ ${#PY[@]} -gt 0 ] && is_windows; then
-    echo "[missing]  python3: Python is installed but not on the PATH, so Merlin's skills cannot find it. Install it again from python.org and tick \"Add python.exe to PATH\" on the first screen, or ask Claude to run winget install --id Python.Python.3.13 -e --source winget. Then quit and reopen the Claude app and run Merlin's setup again."
+    echo "[missing]  python3: Python is installed but not on the PATH, so Merlin's skills cannot find it. Install it again from python.org and tick \"Add python.exe to PATH\" on the first screen, or ask Claude to run winget install --id Python.Python.3.13 -e --source winget. Then quit the Claude app fully (click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit), reopen it, and run Merlin's setup again."
     missing=1
   elif is_windows; then
-    echo "[missing]  python3: not found. The task list and setup need it. Ask Claude in the Code tab to run winget install --id Python.Python.3.13 -e --source winget, or download Python from python.org and tick \"Add python.exe to PATH\" on the first screen. Then quit and reopen the Claude app and run Merlin's setup again."
+    echo "[missing]  python3: not found. The task list and setup need it. Ask Claude in the Code tab to run winget install --id Python.Python.3.13 -e --source winget, or download Python from python.org and tick \"Add python.exe to PATH\" on the first screen. Then quit the Claude app fully (click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit), reopen it, and run Merlin's setup again."
     missing=1
   else
     echo "[missing]  python3: not found. The task list and setup need it. On a Mac, macOS offers Apple's free command line developer tools in a window: click Install, wait for it to finish, then run Merlin's setup again. Or install Python from python.org."
@@ -72,7 +72,11 @@ node_route() {
   else
     echo "Claude downloads the LTS macOS installer from nodejs.org, checks it, and opens it: click through it and enter your Mac password."
   fi
-  echo "           Then quit and reopen the Claude app and check that node --version shows v24 or later."
+  if is_windows; then
+    echo "           Then quit the Claude app fully (click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit), reopen it, and check that node --version shows v24 or later."
+  else
+    echo "           Then quit the Claude app fully (Cmd+Q), reopen it, and check that node --version shows v24 or later."
+  fi
 }
 node_line() {
   local v major
@@ -111,7 +115,7 @@ python3_copy() {
   if cp "$src" "$dst" && py_works python3; then
     echo "Done. python3 now runs: $(python3 --version 2>&1)."
   else
-    echo "The copy did not make python3 run. Quit and reopen the Claude app, then run bash setup.sh --prereqs again."; return 2
+    echo "The copy did not make python3 run. Quit the Claude app fully (click the small up arrow at the right end of the taskbar, right-click the Claude icon, and choose Quit), reopen it, then run bash setup.sh --prereqs again."; return 2
   fi
 }
 

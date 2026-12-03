@@ -15,6 +15,7 @@
 //   claude plugin list --json | node praxis-connect.mjs merlins
 //                                             list the installed copies of Merlin (exit 6 when the praxis-plugins one
 //                                             is missing, 7 when more than one copy is installed)
+//   node praxis-connect.mjs claude-path       say whether the claude command is on the PATH, and the fix (exit 5 or 6)
 //
 // The computer's key lives in ~/.praxis/device.json, readable only by this user (mode 0600).
 // No command ever prints it, except `headers`, whose output goes straight to Claude Code.
@@ -420,6 +421,47 @@ async function merlins() {
   } else if (copies.length > 1) process.exitCode = 7;
 }
 
+// ── claude-path ──────────────────────────────────────────────────────────────
+// On a Windows PC the claude command was not on the PATH, so every `claude plugin ...` step
+// failed. Find the command before the install steps run, and say how to fix the PATH. The skill
+// carries Claude's own install commands; this script names no address beyond Praxis's.
+
+/** Where is the claude command? Pure, so the tests can pass any computer's layout.
+ *  Returns { state: "on-path" } | { state: "off-path", path, dir } | { state: "missing" }. */
+export function findClaude({ win = WIN, home = HOME, pathEnv = process.env.PATH || "", exists = existsSync } = {}) {
+  const sep = win ? ";" : ":";
+  const names = win ? ["claude.exe", "claude.cmd", "claude"] : ["claude"];
+  for (const dir of pathEnv.split(sep).filter(Boolean)) {
+    for (const n of names) if (exists(join(dir, n))) return { state: "on-path" };
+  }
+  const slash = (p) => (win ? p.replace(/\\/g, "/") : p);
+  const spots = win
+    ? [[join(home, ".local", "bin"), "claude.exe"]]
+    : [[join(home, ".local", "bin"), "claude"], [join(home, ".claude", "local"), "claude"]];
+  for (const [dir, n] of spots) {
+    if (exists(join(dir, n))) return { state: "off-path", path: slash(join(dir, n)), dir };
+  }
+  return { state: "missing" };
+}
+
+function claudePath() {
+  const found = findClaude();
+  if (found.state === "on-path") return say("The claude command is ready: claude");
+  if (found.state === "off-path") {
+    say(`The claude command is installed but not on this computer's PATH. For now, use it by its full address: "${found.path}"`);
+    if (WIN) {
+      say("To fix the PATH for good, run this in PowerShell, then quit and reopen Claude:");
+      say(`[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path','User') + ';${found.dir}', 'User')`);
+    } else {
+      say(`To fix the PATH for good, add this line to ~/.zshrc, then quit and reopen Claude: export PATH="${found.dir}:$PATH"`);
+    }
+    process.exitCode = 5;
+    return;
+  }
+  say("The claude command is not installed on this computer.");
+  process.exitCode = 6;
+}
+
 // ── main ─────────────────────────────────────────────────────────────────────
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === (await import("node:fs")).realpathSync(process.argv[1]);
 if (isMain) {
@@ -435,7 +477,8 @@ if (isMain) {
     else if (cmd === "unlink") unlink(flag("--settings"));
     else if (cmd === "core-source") await coreSource();
     else if (cmd === "merlins") await merlins();
-    else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog, core-source, merlins, unlink [--settings]", 2);
+    else if (cmd === "claude-path") claudePath();
+    else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog, core-source, merlins, claude-path, unlink [--settings]", 2);
   } catch (e) {
     fail(`Something went wrong: ${e.message}`);
   }

@@ -87,9 +87,13 @@ def api_key():
             return r.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         pass
-    die(2, "No Granola API key. Store it with:\n"
-           "  security add-generic-password -a GRANOLA_API_KEY -s Merlin -U -w\n"
-           "or follow the MCP fallback in meeting-dissect SKILL.md § Screenshots.")
+    if sys.platform == "darwin":
+        die(2, "No Granola API key. Store it with:\n"
+               "  security add-generic-password -a GRANOLA_API_KEY -s Merlin -U -w\n"
+               "or follow the MCP fallback in meeting-dissect SKILL.md § Screenshots.")
+    die(2, "No Granola API key. On Windows this script reads the key only from the GRANOLA_API_KEY\n"
+           "environment variable, not from Credential Manager. Set it there, or follow the MCP\n"
+           "fallback in meeting-dissect SKILL.md § Screenshots.")
 
 
 def http(url, key=None, binary=False):
