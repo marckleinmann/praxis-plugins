@@ -70,21 +70,21 @@ Links this computer to the person's Praxis account. The paid Merlin for Construc
    > 3. If the page shows a code box, check it shows the same connection code as here, then press **Check the code**.
    > 4. Check the computer's name looks right, then press **Connect this computer**.
    >
-   > **➡️ Next: open the page above in Chrome, sign in, and press Connect this computer.**
+   > **➡️ Next: open the page above in Chrome, sign in, and press Connect this computer. Then come back here and say: done.**
+
+   **Hard rule: the step 2 message is the last thing in your reply, and your reply ends there.** Run no command after it in the same reply. In the Claude app, text written before a later command is folded into a collapsed step, and the person sees only a short summary: the code and the two sign-in lines disappear (seen on a Windows cloud PC, 2026-12-03). So show the message, stop, and wait for the person's next message. Step 3 starts when they write back.
 
    This code links **this computer** only. It has nothing to do with the Praxis field app on a phone: the field app needs only a sign-in, never a code. Do not mention the field app here.
 
-3. **Wait for the approval.** Right after showing the address, run this with a 10-minute time limit on the command:
+3. **Check the approval.** When the person writes back (any reply, such as "done"), run this with a 10-minute time limit on the command. The code waits on this computer between messages, so nothing is lost:
 
    ```bash
    node "<plugin-root>/scripts/praxis-connect.mjs" link --wait
    ```
 
-   While it waits, say one line with the full address again, word for word, as a clickable link: "Waiting for you to press Connect this computer on https://fieldapp.praxisatwork.com/connect?code=ABCD-2345 (open it in Chrome)". The person must never have to ask for the address.
-
    - "Connected": tell the person which account this computer is now linked to.
-   - "Still waiting": show the full address again and say to open it in Chrome, ask whether they pressed **Connect this computer**, then run the same command again.
-   - "expired": the code ran out. Say so in one line, then run `link` again at once, with no question, to get a fresh code. Open the new address in Chrome as in step 2, then repeat the step 2 message word for word, with the new address and the new code in bold. Never send the person back to an older message, and never show only the new code. Then run `link --wait` again.
+   - "Still waiting": show the full address again as a clickable link, say to open it in Chrome and press **Connect this computer**, and end the reply there, as in step 2. Run the same command again when they write back.
+   - "expired": the code ran out. Say so in one line, then run `link` again at once, with no question, to get a fresh code. Open the new address in Chrome as in step 2, then repeat the step 2 message word for word, with the new address and the new code in bold, and end the reply there. Never send the person back to an older message, and never show only the new code. Run `link --wait` when they write back.
    - Any other message: show the message in plain words and offer to start again from step 2.
 
 4. **Show the settings change, then ask.** Run:
