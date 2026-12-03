@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.6.4",
-      "hash": "540bda85ad06dcee90efbb37ae86960bc51b75e1e481373ea9421d33e98394de",
+      "version": "1.6.5",
+      "hash": "c163a7582e8a40cd2d3dce17dfb37294c66f253c2316f5b3d0d6d5273afa08e8",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "cb749866b0b566b23e4fe2c446b273c56272e10a9486e96e2cd56b5609a661b4",
-        ".codex-plugin/plugin.json": "1fb185a8c3f284543338fed41879f8c282d48185ecc26fb2895adaadf44a181e",
+        ".claude-plugin/plugin.json": "00477d889e08e5d1c25083a2e9625b80c4b351e2c3cba16e0d7fbec12e825bfe",
+        ".codex-plugin/plugin.json": "4f35e1a4dec46d0652523affdc4f401b5c9e4c147b4962f809f88a1cf5b2a864",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -60,7 +60,7 @@
         "skills/draft-email/SKILL.md": "b18b8c5b85d8e75a3b7e2aa07ca8e1207f6af13eae6a981075169be13850ba56",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
-        "skills/home/SKILL.md": "79b0c63ae05b5012f5e84215a59c26ecfc18494e8af76cb4b921651f2e64b416",
+        "skills/home/SKILL.md": "4088c36a74ab0593450ac4e666c759d0cd510b2aa90d43241cb9f8f35eb1fe19",
         "skills/home/addons/addons.json": "d9519aa4154ca2e8aeb006a41cb0339ffddda0ca5bfef4503fb74e25758f9ee4",
         "skills/home/addons/samples/construction/index.html": "b279428cddabbbf3a47ee96621569c895110c6b60e3f2c809916d18520e56441",
         "skills/home/addons/samples/marketing/builder.html": "b260aa81e763d15d9f1764d9051e68d14606b8491e4b00f558b861c18d4a1fb6",
