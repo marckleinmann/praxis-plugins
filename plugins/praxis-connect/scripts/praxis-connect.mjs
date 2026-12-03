@@ -24,7 +24,7 @@
 // home can say "part of your account, not installed on this computer". That file never holds the key.
 // No dependencies beyond Node 18 or later.
 
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir, hostname, platform, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -427,8 +427,15 @@ async function merlins() {
 // carries Claude's own install commands; this script names no address beyond Praxis's.
 
 /** Where is the claude command? Pure, so the tests can pass any computer's layout.
- *  Returns { state: "on-path" } | { state: "off-path", path, dir } | { state: "missing" }. */
-export function findClaude({ win = WIN, home = HOME, pathEnv = process.env.PATH || "", exists = existsSync } = {}) {
+ *  Returns { state: "on-path" } | { state: "off-path", path, dir } | { state: "app-copy", path }
+ *  | { state: "missing" }. "app-copy" is the copy the Claude desktop app keeps for itself on Windows
+ *  (%LOCALAPPDATA%\Claude-Data\<id>\claude-code\<version>\<build>\claude.exe). A desktop-only PC
+ *  has only that one (cloud PC, 2026-12-03). Its folder name changes with every app update, so it
+ *  is used by full address for this chat and never added to the PATH. */
+const listDir = (d) => { try { return readdirSync(d); } catch { return []; } };
+const versionKey = (v) => v.split(".").map((n) => parseInt(n, 10) || 0);
+const newer = (a, b) => { const x = versionKey(a), y = versionKey(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+export function findClaude({ win = WIN, home = HOME, pathEnv = process.env.PATH || "", exists = existsSync, list = listDir, localAppData = process.env.LOCALAPPDATA || join(home, "AppData", "Local") } = {}) {
   const sep = win ? ";" : ":";
   const names = win ? ["claude.exe", "claude.cmd", "claude"] : ["claude"];
   for (const dir of pathEnv.split(sep).filter(Boolean)) {
@@ -440,6 +447,21 @@ export function findClaude({ win = WIN, home = HOME, pathEnv = process.env.PATH 
     : [[join(home, ".local", "bin"), "claude"], [join(home, ".claude", "local"), "claude"]];
   for (const [dir, n] of spots) {
     if (exists(join(dir, n))) return { state: "off-path", path: slash(join(dir, n)), dir };
+  }
+  if (win) {
+    let best = null;
+    const data = join(localAppData, "Claude-Data");
+    for (const id of list(data)) {
+      const cc = join(data, id, "claude-code");
+      for (const ver of list(cc)) {
+        if (!/^\d+(\.\d+)*$/.test(ver)) continue;
+        for (const build of list(join(cc, ver))) {
+          const exe = join(cc, ver, build, "claude.exe");
+          if (exists(exe) && (!best || newer(ver, best.ver))) best = { ver, exe };
+        }
+      }
+    }
+    if (best) return { state: "app-copy", path: slash(best.exe) };
   }
   return { state: "missing" };
 }
@@ -456,6 +478,12 @@ function claudePath() {
       say(`To fix the PATH for good, add this line to ~/.zshrc, then quit and reopen Claude: export PATH="${found.dir}:$PATH"`);
     }
     process.exitCode = 5;
+    return;
+  }
+  if (found.state === "app-copy") {
+    say(`The claude command is the copy inside the Claude app, not on this computer's PATH. For this chat, use it by its full address: "${found.path}"`);
+    say("Nothing to fix: this copy moves with each Claude update, so it is not added to the PATH.");
+    process.exitCode = 4;
     return;
   }
   say("The claude command is not installed on this computer.");
