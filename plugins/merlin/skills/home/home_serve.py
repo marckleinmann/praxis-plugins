@@ -82,8 +82,10 @@ counts with show "shared", in manifest order. It never holds a folder or a field
 
 One more thing runs while data.json is built, for an add-on that is activated and names a marker
 file (the file its project folders hold, such as job.json), and only one command per add-on. An
-add-on with no marker file runs neither the card nor the bridge, whatever its installed plugin
-ships: the page shows its samples instead.
+add-on with no marker file never runs a card, whatever its installed plugin ships, and runs no
+bridge either, unless its own entry in the add-on list (Merlin's file, never the plugin's) says
+"one_page": true and names a bridge, as Training does: its page is one dashboard for the whole
+company, not one per project folder. Otherwise the page shows its samples instead.
 
   - The card. When the installed add-on ships home/card.json, {"schema": 1, "command":
     {"script": <path inside the installed plugin's own folder>, "args": [...]}}, the server runs
@@ -1265,6 +1267,10 @@ class Handler(BaseHTTPRequestHandler):
                 card = self.server.bridge.get((fid, aid, "card"), lambda: self.card_of(a, business, home))
                 if card is None:  # no card file, a broken one, or a command that gave no card
                     url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
+            elif a.get("state") == "activated" and d.get("one_page") is True and isinstance(d.get("bridge"), dict):
+                # no marker, one page for the whole company (Training): only the bridge the add-on
+                # list itself names, never a card
+                url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
             samples = sample_addresses(fid, aid, a.get("samples"), samples_root)
             own = (home.get("home_pages") or {}).get(aid)
             page = None

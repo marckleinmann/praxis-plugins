@@ -2,21 +2,6 @@
   "schema": 1,
   "addons": [
     {
-      "id": "marketing",
-      "name": "Merlin for Marketing",
-      "label": "Marketing",
-      "icon": "megaphone",
-      "plugin": "merlin-marketing@praxis-construction",
-      "marker": null,
-      "product_page": null,
-      "sample": "samples/marketing/builder.html",
-      "samples": [
-        {"id": "builder", "label": "Home builder", "file": "samples/marketing/builder.html"},
-        {"id": "masonry", "label": "Masonry contractor", "file": "samples/marketing/masonry.html"}
-      ],
-      "sample_pages": ["overview", "calendar", "linkedin", "files"]
-    },
-    {
       "id": "construction",
       "name": "Merlin for Construction",
       "label": "Construction",
@@ -28,7 +13,57 @@
       "sample_pages": null,
       "bridge": {
         "script": "hooks/dashboard_context.py",
-        "args": ["address", "{business_folder}"]
+        "args": [
+          "address",
+          "{business_folder}"
+        ]
+      }
+    },
+    {
+      "id": "marketing",
+      "name": "Merlin for Marketing",
+      "label": "Marketing",
+      "icon": "megaphone",
+      "plugin": "merlin-marketing@praxis-construction",
+      "marker": null,
+      "product_page": null,
+      "sample": "samples/marketing/builder.html",
+      "samples": [
+        {
+          "id": "builder",
+          "label": "Home builder",
+          "file": "samples/marketing/builder.html"
+        },
+        {
+          "id": "masonry",
+          "label": "Masonry contractor",
+          "file": "samples/marketing/masonry.html"
+        }
+      ],
+      "sample_pages": [
+        "overview",
+        "calendar",
+        "linkedin",
+        "files"
+      ]
+    },
+    {
+      "id": "training",
+      "name": "Merlin Training",
+      "label": "Training",
+      "icon": "graduation-cap",
+      "plugin": "merlin-training@praxis-construction",
+      "marker": null,
+      "product_page": null,
+      "sample": "samples/training/index.html",
+      "sample_pages": null,
+      "one_page": true,
+      "bridge": {
+        "script": "home/train_home.py",
+        "args": [
+          "address",
+          "{business_folder}"
+        ]
       }
     }
   ]

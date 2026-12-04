@@ -68,7 +68,10 @@
       for the add-on, its "state" wins over home.addons[].state; with no entry the page uses
       home.addons[].state with url and sample null. "Marker" below is home.addons[].marker, the
       file an add-on's project folders hold (job.json for Construction); the server runs no
-      card and no bridge for an add-on without one, so its url and card stay null.
+      card for an add-on without one, and a bridge only when the add-on list marks it "one_page"
+      and names one (Training, whose one page covers the whole company), so its card stays null
+      and its url is null unless that bridge gave an address. The menu lists the add-ons in the add-on
+      list's own order: Construction, Marketing, Training.
         page set (any state)     the link (#<add-on id>, and #<add-on id>/<anything>) opens page,
                                  live, in a new frame with merlin-home=1 and look=<light|dark>
                                  added: no banner, not inert, no tour, no switch. Its menu link
@@ -148,6 +151,7 @@
     folders: '<path d="M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"/><path d="M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"/>',
     megaphone: '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/>',
     'hard-hat': '<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/>',
+    'graduation-cap': '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/><path d="M22 10v6"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
@@ -182,6 +186,12 @@
       blurb: 'Gives each construction project its own dashboard: takeoff, bids, budget, contracts, schedule, bills.',
       sample: 'This is a sample project. With the plugin on, each of your construction projects gets a dashboard like this.',
       open: 'See your construction projects'
+    },
+    training: {
+      blurb: 'Trains new hires from a text message link: lessons, tests with drawings, daily check-ins and recurring cards like OSHA, with live scores here.',
+      sample: 'This is a sample with made-up people and scores. With the plugin on, your own trainees and their scores show here as they come in.',
+      on: 'Your dashboard opens here once Claude has set up your training link. The page below is a sample with made-up people.',
+      open: 'Open Training'
     },
     marketing: {
       blurb: 'Edits your own project photos with AI, on your own fal.ai account. A page for your posts and numbers comes later.',
