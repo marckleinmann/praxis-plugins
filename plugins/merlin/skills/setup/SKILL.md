@@ -282,8 +282,10 @@ are three separate one-time steps, each in its own chat. This setup never offers
       step is your first project: a folder inside your business folder for one job,
       client or area of work. To bring in a project folder you already have, say adopt
       my existing projects instead; Merlin copies it in and leaves the original as it
-      is." Do not start either one in this chat. End the reply with this line, on its
-      own and last:
+      is." Do not start either one in this chat. Then one more line: "Or say set up my
+      starter projects, and Merlin offers a Marketing project and an Executive project,
+      plus Operations if you want it." That runs in `merlin:project-setup`, in the new
+      chat; this setup makes no project. End the reply with this line, on its own and last:
 
       > **➡️ Next: close this chat. Start a new chat in your business folder and say: set up a project.**
 

@@ -503,6 +503,7 @@
     if (status) add(c, el('p', 'st', plain(status)));
     var meta = el('div', 'meta');
     var t = p.tasks || { open: 0, p1: 0 };
+    if (p.label === 'design') add(meta, el('span', 'pill', 'Design'));
     if (t.p1) add(meta, el('span', 'pill act', t.p1 + ' priority 1'));
     add(meta, add(el('span'), el('b', null, String(t.open)), t.open === 1 ? ' open task' : ' open tasks'));
     var days = updatedDays(p);
@@ -626,10 +627,10 @@
     np.textContent = '';
     if (con && withCard) {
       add(np, el('b', null, 'Start a new construction project.'), ' Open a Claude chat on your company folder, ',
-        el('b', null, base(HOME.business.folder)), '. Say "start a new construction project" and attach the plans. Claude makes the project folder and its dashboard. Nothing is made from this page.');
+        el('b', null, base(HOME.business.folder)), ', attach the plans and say the line below. Claude makes the project folder and its dashboard. Nothing is made from this page.', sayRow('start a new construction project'));
     } else if (!con) {
       add(np, el('b', null, 'Start a new project.'), ' Open a Claude chat on your company folder, ',
-        el('b', null, base(HOME.business.folder)), '. Say "start a new project". Claude makes the project folder. Nothing is made from this page.');
+        el('b', null, base(HOME.business.folder)), ', and say the line below. Claude makes the project folder. Nothing is made from this page.', sayRow('start a new project'));
     }
   }
 

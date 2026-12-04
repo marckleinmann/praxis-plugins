@@ -4,6 +4,7 @@
     python3 adopt.py --where-json JSON_OR_PATH --list
     python3 adopt.py --where-json JSON_OR_PATH --register NAME
     python3 adopt.py --where-json JSON_OR_PATH --unregister NAME
+    python3 adopt.py --where-json JSON_OR_PATH --set-label NAME design
 
 --where-json takes the output of `setup.sh --where`: the JSON text itself, a file holding
 it, or `-` to read it from standard input. This script holds no folder resolver of its own.
@@ -33,6 +34,12 @@ It reads the business folder, the HQ folder and the manifest from that JSON and 
           moves into a client folder, before `--register <Client>/<Job>` adds it back under its
           new path. Touches no folder and no file but the manifest. Refused, with nothing
           written, when no entry has that name or the list is written on one line.
+--set-label NAME LABEL
+          gives the project named NAME a `label: LABEL` line in its manifest entry, or replaces
+          the label it has. The only label is `design`: a design project, shown with a "Design"
+          chip in the Merlin home. Touches no folder and no other line. Refused, with nothing
+          written, when no entry has that name, the entry is a bare `- NAME` line, or the list
+          is written on one line.
 
 Exit 0 on success, 1 on a refusal (the JSON says why), 2 on a usage error. Standard library
 only.
@@ -476,6 +483,79 @@ def unregister(w, manifest, name):
     return emit({'unregistered': name, 'manifest': manifest})
 
 
+# ------------------------------------------------------------------ --set-label
+
+LABELS = ('design',)
+
+
+def set_label(w, manifest, name, label):
+    blocked = move_refusal(w, os.path.dirname(manifest))
+    if blocked:
+        raise blocked
+    if label not in LABELS:
+        raise Refusal('%r is not a project label. The only label is: %s. Nothing was written.'
+                      % (label, ', '.join(LABELS)))
+    lines = read_lines(manifest)
+    i = projects_line(lines)
+    if i is None:
+        raise Refusal('Merlin\'s settings file (%s) has no list of projects. Nothing was written.' % manifest)
+    if strip_comment(PROJECTS_RE.match(lines[i]).group('rest')).strip():
+        raise Refusal('The list of projects in Merlin\'s settings file (%s) is written on one line. Write it '
+                      'as one project per line, then run this again. Nothing was written.' % manifest)
+    end = block_end(lines, i)
+    starts = [j for j in range(i + 1, end + 1) if re.match(r'^\s*- ', lines[j]) or lines[j].strip() == '-']
+    hits = []
+    for n, j in enumerate(starts):
+        stop = starts[n + 1] if n + 1 < len(starts) else end + 1
+        ename, bare = None, False
+        for raw in lines[j:stop]:
+            t = strip_comment(raw.rstrip('\r\n')).strip()
+            if t.startswith('- '):
+                t = t[2:].strip()
+                if ':' not in t:
+                    ename, bare = unquote(t), True
+                    continue
+            k, _, v = t.partition(':')
+            if k.strip() == 'name':
+                ename = unquote(v)
+        if ename == name:
+            hits.append((j, stop, bare))
+    if not hits:
+        raise Refusal('No project named %s is in Merlin\'s settings file (%s). Nothing was written.'
+                      % (name, manifest))
+    if len(hits) > 1:
+        raise Refusal('Merlin\'s settings file (%s) lists %s more than once. Fix it by hand. Nothing was '
+                      'written.' % (manifest, name))
+    j, stop, bare = hits[0]
+    if bare:
+        raise Refusal('%s is written as a bare line in Merlin\'s settings file (%s), with no room for a label. '
+                      'Nothing was written.' % (name, manifest))
+    while stop > j + 1 and not lines[stop - 1].strip():
+        stop -= 1
+    nl = '\r\n' if lines[j].endswith('\r\n') else '\n'
+    dm = re.match(r'^(\s*)- ', lines[j])
+    indent = (dm.group(1) if dm else '') + '  '
+    for k in range(j + 1, stop):
+        km = re.match(r'^(\s+)[A-Za-z_]', lines[k])
+        if km:
+            indent = km.group(1)
+            break
+    line = '%slabel: %s%s' % (indent, label, nl)
+    old = [k for k in range(j + 1, stop) if re.match(r'^\s*label\s*:', lines[k]) and lines[k].startswith(indent)
+           and not lines[k][len(indent):len(indent) + 1].isspace()]
+    if old:
+        lines[old[0]] = line
+    else:
+        if not lines[stop - 1].endswith('\n'):
+            lines[stop - 1] += nl
+        lines[stop:stop] = [line]
+    write_atomic(manifest, ''.join(lines))
+    if not any(r['name'] == name for r in registered(read_lines(manifest), manifest)):
+        raise Refusal('Wrote Merlin\'s settings file (%s) but cannot read the project %s back from it. Check '
+                      'the file.' % (manifest, name))
+    return emit({'labelled': name, 'label': label, 'manifest': manifest})
+
+
 # ------------------------------------------------------------------ main
 
 def main(argv):
@@ -485,12 +565,15 @@ def main(argv):
     g.add_argument('--list', action='store_true')
     g.add_argument('--register', metavar='NAME')
     g.add_argument('--unregister', metavar='NAME')
+    g.add_argument('--set-label', nargs=2, metavar=('NAME', 'LABEL'))
     a = ap.parse_args(argv)
     try:
         w = read_where(a.where_json)
         layout, business, manifest, hq = check_where(w)
         if a.list:
             return list_candidates(w, layout, business, manifest, hq)
+        if a.set_label is not None:
+            return set_label(w, manifest, a.set_label[0], a.set_label[1])
         if a.unregister is not None:
             return unregister(w, manifest, a.unregister)
         return register(w, layout, business, manifest, hq, a.register)

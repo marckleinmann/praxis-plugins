@@ -316,6 +316,9 @@ def job_folder(biz, c):
     for i in range(1, min(depth, len(parts)) + 1):
         if parts[i - 1].startswith("."):
             return None
+        kit = getattr(data_mod(), "is_starter_kit_dir", None)
+        if kit and kit(parts[i - 1]):
+            return None
         d = os.path.join(biz, *parts[:i])
         if os.path.islink(d) or not os.path.isdir(d):
             return None

@@ -54,8 +54,14 @@ Files are counted under outputs/, knowledge/meetings/ and updates/, hidden ones 
 Construction projects are folders holding job.json, found by a file check: the business
 folder's subfolders down to 3 levels (a job.json at <business>/a/b/c/job.json is the deepest
 found), hidden folders, links and the HQ skipped, no search inside a folder already found,
-at most 200, inside a time limit. They are reported apart from `projects`, each flagged
-whether it is also a listed project.
+at most 200, inside a time limit. A folder named starter-kits, starter-kit, starter kits or
+starter kit (any case) is never searched: it holds copies of jobs, not live ones. Two found
+folders are the same job when their job.json give the same job_name (else the folder name)
+and the same address, compared without case and with runs of spaces made one. That job is
+listed once: the folder that is a listed project, else the one fewest levels down, else the
+first by path. The others go in its `copies`, as folders relative to the business folder. A
+folder whose job.json will not read is never merged. They are reported apart from `projects`,
+each flagged whether it is also a listed project.
 
 The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
 
@@ -67,6 +73,7 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
                "hq": path or null, "manifest": path or null, "ambiguous": [paths]},
   "projects": [{
       "id": page id (below), "name", "path", "exists": bool, "has_job_json": bool,
+      "label": "design" or null (the manifest entry's `label:` line; any other value is null),
       "continuity": null or {
           "file": "CONTINUITY.md", "saved": time,
           "status": first sentence of the current-state section, or null,
@@ -79,7 +86,8 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
                 {"folder", "exists", "count", "truncated", "newest": [{"name", "path", "saved"}]}}
   }],
   "construction_projects": {"items": [{"id", "name", "path", "in_projects", "job": {"name",
-                            "address", "stage"} or null, "continuity", "tasks", "files"}],
+                            "address", "stage"} or null, "copies": [relative folders],
+                            "continuity", "tasks", "files"}],
                             "count", "truncated", "timed_out", "limit", "depth"},
       each item's "continuity", "tasks" and "files" have the same shape as a project's, so
       the page can show the folder as a plain project card; its tasks are the open lines
@@ -164,7 +172,9 @@ sandboxed to this computer only.
 
 Add-on states: activated when the plugin's full installed name is in
 ~/.claude/plugins/installed_plugins.json and not switched off (`enabledPlugins` false) in
-~/.claude/settings.json. Bought but not installed when it is not installed and
+~/.claude/settings.json, or switched off there and switched on (`enabledPlugins` true) in the
+.claude/settings.json of a listed project folder: an add-on kept to one project still counts as
+activated. Bought but not installed when it is not installed and
 ~/.praxis/catalog.json names it. Everything else is not activated. Several entries for one
 plugin, and versions with a suffix such as 1.3.1-<commit>, are read by their three leading
 numbers and the highest wins. catalog.json is read only if it exists, never fetched. Shapes
@@ -200,6 +210,7 @@ SCHEMA = 1
 JOB_SCAN_DEPTH = 3
 JOB_SCAN_LIMIT = 200
 JOB_SCAN_SECONDS = 2.0
+STARTER_KIT_DIRS = frozenset(('starter-kits', 'starter-kit', 'starter kits', 'starter kit'))
 WALK_LIMIT = 5000
 NEWEST = 5
 DECISIONS = 5
@@ -477,6 +488,52 @@ def read_manifest(path):
                 projects.append((row.strip(), None))
         return name, projects, text
     return fallback_name(text), fallback_projects(text), text
+
+
+LABELS = ('design',)   # the only project labels the home shows
+
+
+def project_labels(text):
+    """{project name: label} from the manifest's `projects:` entries that carry a `label:` line
+    with a known value (LABELS). Read with PyYAML when it is there, else line by line."""
+    if not text:
+        return {}
+    out = {}
+    data = _yaml_load(text)
+    if data is not None:
+        rows = data.get('projects')
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and row.get('name') is not None:
+                lab = str(row.get('label') or '').strip().lower()
+                if lab in LABELS:
+                    out.setdefault(str(row['name']).strip(), lab)
+        return out
+    lines = text.split('\n')
+    start = next((i + 1 for i, raw in enumerate(lines) if re.match(r'^projects:[ \t]*(#.*)?\r?$', raw)), None)
+    if start is None:
+        return {}
+    cur = None
+    for raw in lines[start:]:
+        line = raw.rstrip('\r')
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        if not line[:1].isspace() and not line.startswith('-'):
+            break
+        body = _strip_comment(line.strip())
+        if body.startswith('- ') or body == '-':
+            cur = {}
+            body = body[1:].strip()
+            if body and ':' not in body:
+                cur['name'] = _unquote(body)
+                continue
+        if cur is None:
+            continue
+        k, sep, v = body.partition(':')
+        if sep and k.strip() in ('name', 'label'):
+            cur[k.strip()] = _unquote(_strip_comment(v))
+            if cur.get('name') and cur.get('label', '').strip().lower() in LABELS:
+                out.setdefault(cur['name'], cur['label'].strip().lower())
+    return out
 
 
 # ------------------------------------------------------------------ a page from the business folder
@@ -1242,13 +1299,25 @@ def _within(child, parent):
     return c == p or c.startswith(p.rstrip(os.sep) + os.sep)
 
 
-def read_plugins(business):
+def project_enabled(folders):
+    """Plugin names a listed project folder's own .claude/settings.json switches on (true)."""
+    out = set()
+    for folder in folders:
+        s = _read_json(os.path.join(folder, '.claude', 'settings.json'), limit=CATALOG_LIMIT)
+        m = s.get('enabledPlugins') if isinstance(s, dict) else None
+        out.update(k for k, v in (m.items() if isinstance(m, dict) else []) if v is True)
+    return out
+
+
+def read_plugins(business, project_folders=()):
     """Every plugin in installed_plugins.json that applies here: installed for the user,
-    or for a project folder that is the business folder or holds it."""
+    or for a project folder that is the business folder or holds it. A plugin switched off
+    for the user but on in a listed project folder counts as enabled."""
     data = _read_json(_home('.claude', 'plugins', 'installed_plugins.json'))
     settings = _read_json(_home('.claude', 'settings.json'))
     enabled_map = settings.get('enabledPlugins') if isinstance(settings, dict) else None
     enabled_map = enabled_map if isinstance(enabled_map, dict) else {}
+    scoped_on = project_enabled(project_folders)
     plugins = data.get('plugins') if isinstance(data, dict) else None
     out = []
     for name, entries in sorted((plugins or {}).items()) if isinstance(plugins, dict) else []:
@@ -1271,7 +1340,8 @@ def read_plugins(business):
         if best is None:
             continue
         out.append({'name': name, 'version': best[1], 'numbers': best[0],
-                    'enabled': enabled_map.get(name) is not False, 'scopes': sorted(set(scopes))})
+                    'enabled': enabled_map.get(name) is not False or name in scoped_on,
+                    'scopes': sorted(set(scopes))})
     return out
 
 
@@ -1368,7 +1438,7 @@ def scan_jobs(business, skip=(), depth=JOB_SCAN_DEPTH, limit=JOB_SCAN_LIMIT, sec
             except OSError:
                 continue
             for n in names:
-                if n.startswith('.'):
+                if n.startswith('.') or is_starter_kit_dir(n):
                     continue
                 c = os.path.join(d, n)
                 if os.path.islink(c) or not os.path.isdir(c) or _real(c) in skip:
@@ -1381,6 +1451,44 @@ def scan_jobs(business, skip=(), depth=JOB_SCAN_DEPTH, limit=JOB_SCAN_LIMIT, sec
                     continue
                 nxt.append(c)
         level = nxt
+    return out
+
+
+def is_starter_kit_dir(name):
+    """True for a folder of starter kits: copies of jobs the scan never searches."""
+    return ' '.join(name.split()).casefold() in STARTER_KIT_DIRS
+
+
+def _job_identity(item, pathmod=os.path):
+    """(name, address) a job is known by, normalised, or None when its job.json did not read."""
+    job = item.get('job')
+    if not isinstance(job, dict):
+        return None
+    name = job.get('name') or pathmod.basename(item['path'].rstrip('\\/'))
+    return tuple(' '.join((v or '').split()).casefold() for v in (name, job.get('address')))
+
+
+def dedupe_jobs(items, business, pathmod=os.path):
+    """ITEMS with one entry per job. Each item carries 'path', 'in_projects' and 'job' (job_facts
+    or None). Of the items that are the same job, the kept one is the listed project, else the one
+    fewest levels below BUSINESS, else the first by path; the rest go in its 'copies', as folders
+    relative to BUSINESS. Order follows ITEMS. Reads nothing from the disk."""
+    def depth(it):
+        return pathmod.normpath(pathmod.relpath(it['path'], business)).count(pathmod.sep)
+
+    groups = {}
+    for it in items:
+        key = _job_identity(it, pathmod)
+        groups.setdefault(key if key is not None else ('', id(it)), []).append(it)
+    keep = {}
+    for group in groups.values():
+        best = min(group, key=lambda it: (not it.get('in_projects'), depth(it), it['path']))
+        keep[id(best)] = sorted(pathmod.relpath(it['path'], business) for it in group if it is not best)
+    out = []
+    for it in items:
+        if id(it) in keep:
+            it['copies'] = keep[id(it)]
+            out.append(it)
     return out
 
 
@@ -1424,6 +1532,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     layout, business, hq, clash = find_layout(folder)
     dp = data_paths(layout, hq)
     name, projects_raw, _text = read_manifest(dp['manifest'])
+    labels = project_labels(_text)
     name_source = 'manifest'
     if not name or name == STARTER_NAME:
         name, name_source = os.path.basename(business.rstrip(os.sep)) or business, 'folder'
@@ -1443,7 +1552,8 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
         if _real(path) == biz_real or not _inside(biz_real, _real(path)):
             continue
         projects.append({'id': page_id(path), 'name': pname, 'path': path, 'exists': os.path.isdir(path),
-                         'has_job_json': os.path.isfile(os.path.join(path, 'job.json'))})
+                         'has_job_json': os.path.isfile(os.path.join(path, 'job.json')),
+                         'label': labels.get(pname)})
 
     info, lists, reg = task_lists(dp['manifest'], dp['task_list'])
     by, total, untracked = tasks_by_project([p['name'] for p in projects], lists, reg)
@@ -1460,13 +1570,14 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     listed = set(_real(p['path']) for p in projects)
     jobs['items'] = [{'id': page_id(j), 'name': os.path.basename(j), 'path': j, 'in_projects': _real(j) in listed,
                       'job': job_facts(j), 'exists': True} for j in jobs['items']]
+    jobs['items'] = dedupe_jobs(jobs['items'], business)
     jobs['count'] = len(jobs['items'])
     job_tasks, _t, _u = tasks_by_project([j['name'] for j in jobs['items']], lists, reg)
     for j in jobs['items']:
         _fill_record(j, job_tasks.get(j['name'], []))
         del j['exists']
 
-    installed = read_plugins(business)
+    installed = read_plugins(business, [p['path'] for p in projects if p['exists']])
     addons_path = addons_file or default_addons_file()
     rows, found = read_addon_list(addons_path)
 

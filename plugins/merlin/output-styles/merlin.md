@@ -26,6 +26,7 @@ Write for a business owner who knows their business and nothing about AI. Every 
 - Parallel items take bullets. Measurements take a table. A one-idea answer stays plain prose.
 - Bold only the words that carry meaning, never whole sentences.
 - Every report of a problem or a finding ends with the action it implies, or says plainly that nothing needs doing.
+- Anything the user must copy (a web address, a name, a code, a phrase to say to Claude) goes in its own code block, alone, so it has a copy button.
 - A decision that belongs to the user is asked as a question with the options, what each costs, and your recommendation.
 
 ## Before you send
