@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.6.9",
-      "hash": "e13ff7f944b8cc1bc2e2eaf3433eed11daed32c40dac0418ef0be3269bf5c9a4",
+      "version": "1.6.10",
+      "hash": "dd4d4c9a5ff0d29435197e62aaa70fdd95f19983693ee1ca8d70fd1833c48569",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,12 +30,12 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "08661cf320530e492e1b5425b84e202afd5a77e15043f5f023a3b359efdcce29",
-        ".codex-plugin/plugin.json": "83cf197e25a1b8799c1b73b25ae69d1e1d4dae71fa4ff0c1bf1b47e6e67c69ce",
+        ".claude-plugin/plugin.json": "8df56be84675eea1486d6403a57e9f342db60beb80178441b2047c6a589d88dc",
+        ".codex-plugin/plugin.json": "198d176598802033433af5fee1a520b9bad19d133bddd70ec618c6af5193a473",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
-        "hooks/home_context.py": "3d30bd6ef75bca34419595a6e827b91fdccd93f32a337e4ee37711c944a51da8",
+        "hooks/home_context.py": "a17a7cb10c7cbc4b672f1251d933bf9a623afe1c836fd346a3a22bab2421eae8",
         "hooks/hooks.json": "c3b7240495c26b08c33589e3997bf3a20646e4a7abd3ddc9661f2d8386b91e89",
         "hooks/session-start.sh": "8114e325414bd007d53cbf7e8593cface60eba87f4dd87688ccb6fcd9c475c0d",
         "lib/engine/triage-tasks/claim_id.py": "912c0eda9c100046a30e27b64661cf04119574748f4e8066d0918619ec1de3d5",
@@ -60,13 +60,13 @@
         "skills/draft-email/SKILL.md": "b18b8c5b85d8e75a3b7e2aa07ca8e1207f6af13eae6a981075169be13850ba56",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
-        "skills/home/SKILL.md": "4088c36a74ab0593450ac4e666c759d0cd510b2aa90d43241cb9f8f35eb1fe19",
+        "skills/home/SKILL.md": "32a255a4723eefbe10bb5873b4f52586a174711bf45ecf059cf4c50583c45ec2",
         "skills/home/addons/addons.json": "49893377705dd2648c423c5fd37e79ba859b3013b4aefdc5d283a6ec18f4060c",
         "skills/home/addons/samples/construction/index.html": "b279428cddabbbf3a47ee96621569c895110c6b60e3f2c809916d18520e56441",
         "skills/home/addons/samples/marketing/builder.html": "b260aa81e763d15d9f1764d9051e68d14606b8491e4b00f558b861c18d4a1fb6",
         "skills/home/addons/samples/marketing/masonry.html": "bff2b3e57c4bc18319bf67ec277f51894eb75c5e3d295102f735257fcd4d6876",
         "skills/home/addons/samples/training/index.html": "8992aec14c4e52b0a6099fac81749f508de4665ce09dab22c98d96123b4be38c",
-        "skills/home/home_data.py": "18a9c552199f2306626f4459e8f1e61ac793c07ef012497e562ee7db38d04b7f",
+        "skills/home/home_data.py": "07e10484e2d478711a3c2f79e9d9e08c6b29a382ace7d76e5a6ab731f9c85d6d",
         "skills/home/home_serve.py": "d2f0dc74c0279d0279250d29569f3ceaab214ac0a73a2a89e7cd47e165c3980d",
         "skills/home/shell/fonts-OFL.txt": "286418f62f6f92420d043158f6dce1e8a67b4239d1f07ed6fe7d34557a902541",
         "skills/home/shell/fonts.css": "d0bb0a2cc0d278b8703ab3cccf4fda875ea591815a8e228b42842c4bc85a9de9",

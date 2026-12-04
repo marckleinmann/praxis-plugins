@@ -25,6 +25,14 @@ regular projects opens on Construction, one with regular projects too on Project
 also tells Claude not to open the add-on's own dashboard address, which the add-on's hook gives
 as the fallback. An add-on release with no card file keeps it quiet there.
 
+A regular project (not a construction folder) opens on an add-on's tab inside the home in place
+of its own page when the manifest ties it to one: the project's own `home: <add-on id>` line
+(for example `home: training`), else a `home_pages:` page that sits in the project's folder (the
+marketing dashboard in the Marketing folder opens #marketing). A `home:` add-on that is neither
+installed and switched on nor given a page, or a page that fails its checks, is never chosen, so
+the project then opens on its own page as before. An add-on that is installed but has no page of
+its own here yet (Training before its dashboard link is stored) shows its sample on that tab.
+
 It prints nothing and starts no server: on a resume or a compaction; when Merlin is not set
 up or its business folder is read-only or cannot be reached; when the off switch exists
 (home/off in Merlin's run-state folder: live/state/ in the HQ folder, state/ in an older flat
@@ -436,6 +444,46 @@ def construction_page(folder, info, where, project, addon, listed_job=None):
     return where, project, None
 
 
+def owning_project(info, path):
+    """The name of the deepest listed project whose folder holds PATH, or None."""
+    _name, projects, _text = data_mod().read_manifest(info["manifest"])
+    base = os.path.split(info["manifest"])[0]
+    biz, best = info["business"], None
+    for pname, ppath in projects:
+        p = real(os.path.join(base, ppath) if ppath else os.path.join(biz, pname))
+        if p == biz or not inside(biz, p):
+            continue
+        if inside(p, path) and (best is None or len(p) > len(best[1])):
+            best = (pname, p)
+    return best[0] if best else None
+
+
+def project_tab(info, project):
+    """The add-on tab a regular project opens on, inside the home: (fragment, label) or None.
+    First the project's own `home: <add-on id>` line in the manifest, when that add-on is
+    installed and switched on here or has a `home_pages:` page. Else the `home_pages:` page that sits in that project's folder and passes every
+    check, for example the marketing dashboard in the Marketing folder. A project with neither
+    opens on its own page as before."""
+    hd = data_mod()
+    rows, _found = hd.read_addon_list(addons_file())
+    labels = dict((r["id"], r.get("label") or r["id"]) for r in rows
+                  if isinstance(r.get("id"), str) and r["id"] and r["id"] != "construction")
+    if not labels:
+        return None
+    _name, _projects, text = hd.read_manifest(info["manifest"])
+    pages = hd.home_page_files(info["business"], info["manifest"], set(labels))
+    tab = hd.project_home_tabs(text).get(project)
+    if tab in labels:
+        live = tab in pages or any(a.get("id") == tab and a.get("state") == "activated" for a in
+                                   hd.addon_states(rows, hd.read_plugins(info["business"]), set()))
+        if live:
+            return "#" + quote(tab, safe=FRAGMENT_SAFE), labels[tab]
+    for key in sorted(pages):
+        if owning_project(info, real(pages[key])) == project:
+            return "#" + quote(key, safe=FRAGMENT_SAFE), labels[key]
+    return None
+
+
 # ---------------------------------------------------------------- the server
 
 def start_server(argv):
@@ -579,8 +627,11 @@ ONE_PAGE = ("The start-up notes may also give a Merlin for Construction dashboar
             "other page from that note: the Merlin home shows those dashboards inside it. Open only the Merlin home.")
 
 
-def home_text(where, biz, project, addr, construction=False):
-    if where == "con_project":
+def home_text(where, biz, project, addr, construction=False, tab=None):
+    if where == "tab_project":
+        head = ('Merlin home. This chat is open on the project "%s" in the business folder "%s". '
+                "The Merlin home opens on its %s tab, the dashboard for this folder." % (project, biz, tab))
+    elif where == "con_project":
         head = ('Merlin home. This chat is open on the construction project "%s" in the business folder "%s". '
                 "The Merlin home opens on that project's dashboard, inside the home." % (project, biz))
     elif where in ("project", "job"):
@@ -622,26 +673,31 @@ def read_event():
 
 def look(folder, raw):
     """Every read in the business folder for one hook run: (info, where, project, business name
-    or None to stay quiet, fragment or None). A fragment, "" included, marks a construction
-    folder the add-on claims."""
+    or None to stay quiet, fragment or None, tab label or None). A fragment, "" included, marks
+    a construction folder the add-on claims, or with a tab label a project that opens on an
+    add-on's tab (project_tab)."""
     info = business_info(raw)
     if info["state"] != "ready":
-        return info, None, None, None, None
+        return info, None, None, None, None, None
     where, project = place(folder, info)
     if where in ("outside", "other"):
-        return info, where, None, None, None
+        return info, where, None, None, None, None
     if os.path.exists(off_switch(info)):
-        return info, "off", None, None, None
+        return info, "off", None, None, None, None
     listed_job = listed_job_folder(folder, info) if where == "project" else None
     addon = construction_addon(folder, info, job=where == "job" or listed_job is not None)
     fragment = None
     if addon is not None:
         if not ships_card(addon, info) or dashboard_off(folder, info):
-            return info, "construction", None, None, None
+            return info, "construction", None, None, None, None
         where, project, fragment = construction_page(folder, info, where, project, addon, listed_job)
         if fragment is None:
             fragment = "#project/" + quote(project, safe=FRAGMENT_SAFE) if where == "project" else ""
-    return info, where, project, business_name(info), fragment
+    elif where == "project":
+        found = project_tab(info, project)
+        if found:
+            return info, "tab_project", project, business_name(info), found[0], found[1]
+    return info, where, project, business_name(info), fragment, None
 
 
 def run(raw, budget):
@@ -661,7 +717,7 @@ def run(raw, budget):
     if not os.path.isdir(cwd):
         cwd = os.getcwd()
     try:
-        info, where, project, biz, fragment = budget.call(look, cwd, configured_folder())
+        info, where, project, biz, fragment, tab = budget.call(look, cwd, configured_folder())
     except OutOfTime:
         TRACE["out"] = "out_of_time"
         return None
@@ -686,7 +742,7 @@ def run(raw, budget):
         addr = page_address(port, fid, project if where in ("project", "job") else None)
     else:
         addr = serve_mod().home_address(port, fid) + fragment
-    text = home_text(where, biz, project, addr, construction=fragment is not None)
+    text = home_text(where, biz, project, addr, construction=fragment is not None and tab is None, tab=tab)
     if len(text) > MAX_CHARS:
         TRACE["out"] = "too_long"
         return None
@@ -763,6 +819,10 @@ def address_cmd(folder, page=None):
         addon = construction_addon(folder, info, job=where == "job" or listed_job is not None)
         if addon is not None and ships_card(addon, info):
             where, project, fragment = construction_page(folder, info, where, project, addon, listed_job)
+        elif addon is None and where == "project":
+            found = project_tab(info, project)
+            if found:
+                fragment = found[0]
     hs = serve_mod()
     secret = hs.ensure_secret()
     fid = hs.register(info["business"])

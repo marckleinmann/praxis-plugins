@@ -493,9 +493,10 @@ def read_manifest(path):
 LABELS = ('design',)   # the only project labels the home shows
 
 
-def project_labels(text):
-    """{project name: label} from the manifest's `projects:` entries that carry a `label:` line
-    with a known value (LABELS). Read with PyYAML when it is there, else line by line."""
+def project_fields(text, key):
+    """{project name: value} from the manifest's `projects:` entries that carry a KEY line,
+    the value stripped and lower-cased, empty values left out. Read with PyYAML when it is
+    there, else line by line."""
     if not text:
         return {}
     out = {}
@@ -504,9 +505,9 @@ def project_labels(text):
         rows = data.get('projects')
         for row in rows if isinstance(rows, list) else []:
             if isinstance(row, dict) and row.get('name') is not None:
-                lab = str(row.get('label') or '').strip().lower()
-                if lab in LABELS:
-                    out.setdefault(str(row['name']).strip(), lab)
+                val = str(row.get(key) or '').strip().lower()
+                if val:
+                    out.setdefault(str(row['name']).strip(), val)
         return out
     lines = text.split('\n')
     start = next((i + 1 for i, raw in enumerate(lines) if re.match(r'^projects:[ \t]*(#.*)?\r?$', raw)), None)
@@ -529,11 +530,25 @@ def project_labels(text):
         if cur is None:
             continue
         k, sep, v = body.partition(':')
-        if sep and k.strip() in ('name', 'label'):
+        if sep and k.strip() in ('name', key):
             cur[k.strip()] = _unquote(_strip_comment(v))
-            if cur.get('name') and cur.get('label', '').strip().lower() in LABELS:
-                out.setdefault(cur['name'], cur['label'].strip().lower())
+            val = cur.get(key, '').strip().lower()
+            if cur.get('name') and val:
+                out.setdefault(cur['name'], val)
     return out
+
+
+def project_labels(text):
+    """{project name: label} from the manifest's `projects:` entries that carry a `label:` line
+    with a known value (LABELS)."""
+    return dict((k, v) for k, v in project_fields(text, 'label').items() if v in LABELS)
+
+
+def project_home_tabs(text):
+    """{project name: add-on id} from the manifest's `projects:` entries that carry a `home:`
+    line, for example `home: training`. Whether the id names a known add-on is the caller's
+    check. The Merlin home opens on that add-on's tab for a chat in that project's folder."""
+    return dict((k, v) for k, v in project_fields(text, 'home').items() if PAGE_KEY_RE.match(v))
 
 
 # ------------------------------------------------------------------ a page from the business folder

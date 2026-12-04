@@ -36,7 +36,14 @@ construction add-on's projects skill hands over), add `--page construction` afte
 in step 1: `python3 -I -B "<home>" address "<folder>" --page construction`.
 
 To open on the Marketing tab (said as "show my marketing dashboard"), open the address from
-step 1 with `#marketing` added at its end.
+step 1 with everything from its `#` on (if it has one) replaced by `#marketing`.
+
+The address from step 1 already opens on the right page for the folder this chat is open on.
+A construction job opens on its dashboard. A project tied to an add-on opens on that add-on's
+tab: a project whose entry in the settings file has a `home:` line (for example
+`home: training`) opens on that tab, and a project whose folder holds a `home_pages:` page (see
+below) opens on that page's tab, so a chat in the Marketing folder opens on Marketing. Any other
+project opens on its own page. Never add a tab to that address yourself.
 
 If this chat has no browser pane tools (a terminal, a scheduled run), say so in one line
 and give the address, so the person can open it in a chat that has the pane. Never open the
@@ -57,6 +64,12 @@ the home or the home server, and it loads nothing from the internet. A link in t
 still open a website in a new window. Without the line, or when the file fails a check, the
 link shows the samples. Add or change this line only when the person asks, after showing
 them the exact line: it is a change to Merlin's settings.
+
+A project's entry in the same file may hold one line `home: <add-on id>`, for example
+`home: training`. A chat in that project's folder then opens the home on that add-on's tab,
+when the add-on is installed and switched on or has a `home_pages:` page. Until the add-on has
+a page of its own on this computer, that tab shows its sample. The same rule applies:
+add or change the line only when the person asks, after showing them the exact line.
 
 ## Turn it off or back on
 
