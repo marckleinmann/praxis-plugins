@@ -39,7 +39,20 @@ What it answers, and nothing else:
                              outside the business folder. The entry, its folder and every check
                              of home_data.linked_entries are found again on every request, so a
                              folder that is unshared or removed is refused at once. Same
-                             PAGE_CSP, same refusal from another website, read only
+                             PAGE_CSP, same refusal from another website, read only. Besides
+                             add-on ids, the entry may name a page under a key of
+                             home_data.LINKED_EXTRA_PAGES (library), served the same way
+  /h/<id>/linked/<entry id>/media/<path>
+                             one photo (.jpg, .jpeg, .png, .webp) below a folder the entry's
+                             `media:` block allows and below none it denies, checked by
+                             home_data.media_file again on every request, opened once without
+                             following a link and checked to be the file just checked, sent in
+                             pieces. Its one caller is the home page itself, which fetches it for
+                             a shared page that asked by message (home.js section 9): the Claude
+                             app's browser pane blocks every request a page with no origin makes.
+                             Refused unless the browser says the request comes from this very
+                             origin (a page on another local port included), and when it says it
+                             is loading anything but a fetch or an image. Read only
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -209,12 +222,22 @@ SAMPLE_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 
 # images, fonts and media. `sandbox` gives it no origin of its own: it cannot reach the home page
 # around it, cannot call this server, and has no browser storage, in the frame and when opened
 # by itself. Only scripts and new windows (a link to a post) are allowed back. Sent on every
-# answer of the /h/<id>/page/ route, 200 or not.
+# answer of the /h/<id>/page/ route, 200 or not. One way in is carried for it: a page of a
+# shared folder whose entry has a `media:` block may ask the home, by message, for a photo the
+# block allows, and the home fetches it and hands the bytes over (home.js section 9). So whoever
+# can edit such a page can read, and send out through a new window, any photo the allowlist
+# covers, and nothing else of this server.
 PAGE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
             "font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
             "base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-popups "
             "allow-popups-to-escape-sandbox")
 PAGE_TYPE = "text/html; charset=utf-8"
+# A photo, if it is ever opened as a page by itself: nothing in it may run or load.
+MEDIA_CSP = "default-src 'none'; sandbox"
+MEDIA_CHUNK = 256 * 1024
+# /linked/<entry id>/media/<path>, read from the request path before it is decoded.
+MEDIA_PATH = re.compile(r"\Alinked/([0-9a-f]{12})/media/(.+)\Z")
+
 
 
 # ---------------------------------------------------------------- places (read at call time)
@@ -1140,6 +1163,9 @@ class Handler(BaseHTTPRequestHandler):
         business = entry["path"]
         if not os.path.isdir(business):
             return self.refuse(404, "not found")
+        media = MEDIA_PATH.match(segs[3])
+        if media:
+            return self.media(fid, media.group(1), media.group(2), business)
         parts = clean_parts(segs[3])
         if parts is None:
             return self.refuse(404, "not found")
@@ -1234,16 +1260,61 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) != 4 or not ENTRY_ID.match(parts[1]):
             return self.refuse(404, "not found")
         eid, aid, name = parts[1], parts[2], parts[3]
-        if aid not in addon_definitions(self.server.addons_file()):
+        hd = home_data()
+        extra_page = aid in hd.LINKED_EXTRA_PAGES
+        if aid in hd.LINKED_RESERVED or not (extra_page or aid in addon_definitions(self.server.addons_file())):
             return self.refuse(404, "not found")
-        entry = home_data().linked_checked(business, eid, addons_file=self.server.addons_file())
+        entry = hd.linked_checked(business, eid, addons_file=self.server.addons_file())
         found = entry["pages"].get(aid) if entry else None
         if not found or os.path.basename(found[0]) != name:
             return self.refuse(404, "not found")
-        body = home_data().read_page_file(found[0], found[1])
+        body = hd.read_page_file(found[0], found[1])
         if body is None:
             return self.refuse(404, "not found")
         self.answer(200, body, PAGE_TYPE)
+
+    def media(self, fid, eid, raw, business):
+        """/h/<id>/linked/<entry id>/media/<path>: one photo the entry's `media:` block allows,
+        found and checked again on every request, sent in pieces. Read only."""
+        self.page_taken = True  # a refusal carries the page header, like the rest of /linked/
+        dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site not in ("", "same-origin") or dest not in ("", "empty", "image"):
+            return self.refuse(403, "forbidden")
+        low = raw.lower()
+        if "\\" in raw or "%5c" in low or "%00" in low or "%2f" in low:
+            return self.refuse(404, "not found")
+        parts = [unquote(p) for p in raw.split("/")]
+        hd = home_data()
+        entry = hd.linked_checked(business, eid, addons_file=self.server.addons_file())
+        media = entry.get("media") if entry else None
+        found = hd.media_file(media, parts) if media else None
+        opened = hd.open_media_file(found[0], found[1]) if found else None
+        if not opened:
+            return self.refuse(404, "not found")
+        fh, st = opened
+        with fh:
+            self.send_response(200)
+            for k, v in (("Content-Type", found[2]), ("Content-Length", str(st.st_size)),
+                         ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                         ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", MEDIA_CSP),
+                         ("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))):
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+            if self.command == "HEAD":
+                return
+            left = st.st_size
+            try:
+                while left > 0:
+                    chunk = fh.read(min(MEDIA_CHUNK, left))
+                    if not chunk:
+                        break  # shorter than it was: the connection closes, the length is wrong
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except OSError:
+                pass
+            self.close_connection = True
 
     # ------------------------------------------------------------ data.json
 
@@ -1288,9 +1359,15 @@ class Handler(BaseHTTPRequestHandler):
         for e in home.get("linked") or []:
             if not isinstance(e, dict) or e.get("show") != "shared":
                 continue
-            mods = [{"id": aid, "url": "/h/%s/linked/%s/%s/%s" % (fid, e["id"], quote(aid, safe=""),
-                                                                 quote(m["file"], safe=""))}
-                    for aid, m in sorted((e.get("modules") or {}).items())]
+            mods = []
+            extras = home_data().LINKED_EXTRA_PAGES
+            # an add-on's own page first, then the pages beside it (the library)
+            for aid, m in sorted((e.get("modules") or {}).items(), key=lambda kv: (kv[0] in extras, kv[0])):
+                mod = {"id": aid, "url": "/h/%s/linked/%s/%s/%s" % (fid, e["id"], quote(aid, safe=""),
+                                                                   quote(m["file"], safe=""))}
+                if isinstance(m.get("label"), str):
+                    mod["label"] = m["label"]
+                mods.append(mod)
             linked.append({"id": e["id"], "name": e["name"], "via": e.get("via"), "modules": mods,
                            "field_app": e.get("field_app") or []})
         doc = {"home": home, "settings": read_settings(), "actions": actions, "addon_pages": pages,

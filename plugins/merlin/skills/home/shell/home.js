@@ -131,7 +131,28 @@
       from the business folder (merlin-home=1 and look added, the look message with target
       "*", not inert, no tour), under a bar naming "<entry name> · <label>", "Shared through
       <via>" and where it is read from. A field app link calls open_field_app. With no entries
-      neither the section nor the button shows.
+      neither the section nor the button shows. A module that is not an add-on's page (an image
+      library beside a dashboard) carries its own "label", used instead of an add-on's.
+
+   8. Switching pages from inside a shared page. A page from a shared folder may post
+      {type: "merlin-open-page", v: 1, page: <module id>} to the home (target "*", since it has
+      no origin). The home takes it only when e.source is the window of the frame it opened
+      itself for a shared page, and only to open another module of that same entry, by going
+      to #shared/<entry id>/<module id>. Nothing else in the message is read; no address in a
+      message is ever followed.
+
+   9. Photos for a shared page. A page from a shared folder has no origin of its own, and the
+      Claude app's browser pane blocks every network request such a page makes (measured
+      2026-12-04), so it asks the home: {type: "merlin-media", v: 1, id: <number or short text>,
+      path: <a path relative to the entry's photo folder, parts joined by "/">}. Taken only from
+      the current shared frame's window, with origin "null" (sections 8 and 9 both). The home builds the address itself, from its own folder
+      id and that frame's entry id: /h/<id>/linked/<entry id>/media/<each part encoded>, and
+      refuses an empty part, ".", "..", a backslash or a control character. It fetches that
+      address from its own origin (no redirect followed), at most MEDIA_RUN at once and
+      MEDIA_WAIT waiting, and posts back {type: "merlin-media", v: 1, id, ok: true, contentType,
+      bytes: <ArrayBuffer>} for a 200 answer typed image/jpeg, image/png or image/webp, else
+      {type: "merlin-media", v: 1, id, ok: false}, target "*", and only while that same frame is
+      still the one shown. The server decides which photos exist; the home only carries them.
 */
 (function () {
   'use strict';
@@ -927,6 +948,10 @@
         id: e.id, name: e.name, via: typeof e.via === 'string' && e.via ? e.via : null,
         modules: (Array.isArray(e.modules) ? e.modules : []).filter(function (m) {
           return m && typeof m.id === 'string' && typeof m.url === 'string' && m.url.indexOf('/h/') === 0;
+        }).map(function (m) {
+          var out = { id: m.id, url: m.url };
+          if (typeof m.label === 'string' && m.label && m.label.length <= 40) out.label = m.label;
+          return out;
         }),
         field_app: (Array.isArray(e.field_app) ? e.field_app : []).filter(function (f) {
           return f && typeof f.name === 'string' && f.name && /^[0-9]{1,2}$/.test(String(f.n));
@@ -951,6 +976,14 @@
     return m ? { entry: e, module: m } : null;
   }
 
+  function sharedLabel(m) {
+    return m.label || moduleLabel(m.id);
+  }
+
+  function sharedIcon(m) {
+    return m.label ? 'folders' : moduleIcon(m.id);
+  }
+
   function sharedRows(box, side) {
     LINKED.forEach(function (e) {
       var co = el('div', 'cl-co');
@@ -958,13 +991,13 @@
       add(co, el('span', 'mono', e.name.charAt(0).toUpperCase()), el('span', 'nm', e.name));
       box.appendChild(co);
       e.modules.forEach(function (m) {
-        var label = moduleLabel(m.id);
+        var label = sharedLabel(m);
         var link = el('a', 'nl sub');
         link.href = '#shared/' + e.id + '/' + encodeURIComponent(m.id);
         link.dataset[side ? 'nav' : 'shnav'] = 'shared/' + e.id + '/' + m.id;
         link.dataset.tip = e.name + ' · ' + label;
         if (!side) link.setAttribute('role', 'menuitem');
-        add(link, icon(moduleIcon(m.id)), el('span', null, label));
+        add(link, icon(sharedIcon(m)), el('span', null, label));
         box.appendChild(link);
       });
       e.field_app.forEach(function (f) {
@@ -1020,7 +1053,7 @@
     if (!bar) return;
     bar.hidden = !found;
     if (!found) return;
-    $('#shT').textContent = found.entry.name + ' · ' + moduleLabel(found.module.id);
+    $('#shT').textContent = found.entry.name + ' · ' + sharedLabel(found.module);
     $('#shChip').textContent = found.entry.via ? 'Shared through ' + found.entry.via : 'Shared with you';
     $('#shS').textContent = SHARED_LINE;
   }
@@ -1048,6 +1081,7 @@
 
   function closeFrame() {
     stopTour();
+    media.waiting = [];
     var f = $('#framewrap iframe');
     if (f) f.remove();
     state.frameKey = null;
@@ -1078,6 +1112,83 @@
     state.frameLive = !pre;
     state.framePage = !!own;
     if (pre) startTour(src, a.sample_pages);
+  }
+
+  /* Photos for a shared page (section 9 at the top). */
+  var MEDIA_RUN = 6, MEDIA_WAIT = 400;
+  var MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+  var media = { running: 0, waiting: [] };
+
+  function mediaAddress(eid, path) {
+    if (typeof path !== 'string' || !path || path.length > 1024) return null;
+    var parts = path.split('/');
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (!p || p === '.' || p === '..' || /[\\\u0000-\u001f\u007f]/.test(p)) return null;
+    }
+    var base = location.pathname.replace(/[^/]*$/, '') + 'linked/' + eid + '/media/';
+    var u;
+    try { u = new URL(base + parts.map(encodeURIComponent).join('/'), location.href); } catch (e) { return null; }
+    if (u.origin !== location.origin || u.pathname.indexOf(base) !== 0 || u.search || u.hash) return null;
+    return u.href;
+  }
+
+  function mediaAnswer(f, frameKey, id, answer) {
+    if ($('#framewrap iframe') !== f || state.frameKey !== frameKey || !f.contentWindow) return;
+    var msg = { type: 'merlin-media', v: 1, id: id, ok: !!answer };
+    if (answer) { msg.contentType = answer.type; msg.bytes = answer.bytes; }
+    try { f.contentWindow.postMessage(msg, '*', answer ? [answer.bytes] : []); } catch (e) { /* frame gone */ }
+  }
+
+  function mediaNext() {
+    while (media.running < MEDIA_RUN && media.waiting.length) {
+      var job = media.waiting.shift();
+      if ($('#framewrap iframe') !== job.f || state.frameKey !== job.key) continue;  /* left that page */
+      media.running++;
+      (function (job) {
+        var type = null;
+        fetch(job.url, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' }).then(function (r) {
+          type = ((r.headers && r.headers.get('Content-Type')) || '').split(';')[0].trim().toLowerCase();
+          if (!r.ok || r.status !== 200 || MEDIA_TYPES.indexOf(type) < 0) return null;
+          return r.arrayBuffer();
+        }).then(function (bytes) {
+          mediaAnswer(job.f, job.key, job.id, bytes ? { type: type, bytes: bytes } : null);
+        }, function () {
+          mediaAnswer(job.f, job.key, job.id, null);
+        }).then(function () { media.running--; mediaNext(); });
+      })(job);
+    }
+  }
+
+  function mediaRequest(f, eid, d) {
+    var id = d.id;
+    if (!((typeof id === 'number' && isFinite(id)) || (typeof id === 'string' && id.length <= 64))) return;
+    var url = mediaAddress(eid, d.path);
+    if (!url) return mediaAnswer(f, state.frameKey, id, null);
+    if (media.waiting.length >= MEDIA_WAIT) return mediaAnswer(f, state.frameKey, id, null);
+    media.waiting.push({ f: f, key: state.frameKey, id: id, url: url });
+    mediaNext();
+  }
+
+  /* A shared page asks to show another page of its own entry (section 8 at the top), or asks for
+     a photo (section 9). */
+  function onFrameMessage(e) {
+    var f = $('#framewrap iframe');
+    if (!f || !f.contentWindow || e.source !== f.contentWindow) return;
+    /* The shared page is sandboxed, so its messages come from origin "null". A page with a real
+       origin in the same frame (the shared page moved its frame elsewhere) is not it. */
+    if (e.origin !== 'null') return;
+    if (!state.framePage || typeof state.frameKey !== 'string') return;
+    var key = state.frameKey.split('|');
+    if (key.length !== 3 || key[0] !== 'shared') return;
+    var d = e.data;
+    if (!d || typeof d !== 'object' || d.v !== 1) return;
+    if (d.type === 'merlin-media') return mediaRequest(f, key[1], d);
+    if (d.type !== 'merlin-open-page') return;
+    if (typeof d.page !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(d.page)) return;
+    var sh = findShared(key[1], d.page);
+    if (!sh || sh.module.id === key[2]) return;
+    location.hash = '#shared/' + sh.entry.id + '/' + encodeURIComponent(sh.module.id);
   }
 
   function tellFrame() {
@@ -1213,7 +1324,7 @@
       drawBanner({ id: '', samples: [] }, false);
       drawSharedBar(sh);
       openFrame('shared|' + sh.entry.id + '|' + sh.module.id,
-        { name: sh.entry.name + ' · ' + moduleLabel(sh.module.id), page: sh.module.url }, false, null, true);
+        { name: sh.entry.name + ' · ' + sharedLabel(sh.module), page: sh.module.url }, false, null, true);
       light('shared/' + sh.entry.id + '/' + sh.module.id);
     } else if (a && a.page) {
       showView('plugin');
@@ -1329,6 +1440,7 @@
     H.setAttribute('data-rail', window.innerWidth >= 1000 ? 'open' : 'closed');
 
     window.addEventListener('hashchange', route);
+    window.addEventListener('message', onFrameMessage);
     $('#railToggle').addEventListener('click', function () {
       H.setAttribute('data-rail', H.getAttribute('data-rail') === 'open' ? 'closed' : 'open');
     });

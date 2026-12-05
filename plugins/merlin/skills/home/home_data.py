@@ -204,6 +204,7 @@ import re
 import stat
 import sys
 import time
+import unicodedata
 from urllib.parse import urlsplit
 
 SCHEMA = 1
@@ -715,6 +716,15 @@ LINKED_MAX = 20            # entries read from one manifest
 LINKED_LINKS_MAX = 20      # field app links read from one entry
 LINKED_NAME_MAX = 40       # characters in a name or a "via" text
 LINKED_SHOWS = ('shared',)  # where an entry may show; anything else is ignored
+# Page keys a linked entry may name besides add-on ids, with the label its tab shows. Never an
+# add-on's own page: a page the add-on's dashboard opens beside it, such as an image library.
+LINKED_EXTRA_PAGES = {'library': 'Asset library'}
+# Never a page key: the photo route sits at /linked/<entry id>/media/.
+LINKED_RESERVED = ('media',)
+# Photos a linked entry's `media:` block lets its pages show: these types only, at most this big.
+MEDIA_TYPES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
+MEDIA_LIMIT = 64 * 1024 * 1024
+MEDIA_RULES_MAX = 20
 FIELD_APP = 'https://fieldapp.praxisatwork.com/'
 FIELD_APP_HOST = 'fieldapp.praxisatwork.com'
 _MINI_KEY_RE = re.compile(r'''^("[^"]*"|'[^']*'|[A-Za-z_][\w-]*)[ \t]*:(?:[ \t]+(.*))?$''')
@@ -928,7 +938,8 @@ def linked_entries(business, manifest, addon_ids):
         block = e.get('pages')
         if isinstance(block, dict):
             for k, v in block.items():
-                if isinstance(k, str) and k in addon_ids and PAGE_KEY_RE.match(k) and k not in pages:
+                if (isinstance(k, str) and (k in addon_ids or k in LINKED_EXTRA_PAGES)
+                        and k not in LINKED_RESERVED and PAGE_KEY_RE.match(k) and k not in pages):
                     found = _page_file_stat(real, v)
                     if found:
                         pages[k] = found
@@ -939,8 +950,191 @@ def linked_entries(business, manifest, addon_ids):
                 if lname and isinstance(url, str) and field_app_url_ok(url.strip()):
                     links.append((lname, url.strip()))
         out.append({'id': eid, 'name': name, 'via': _short_text(e.get('via')), 'show': show,
-                    'folder': real, 'pages': pages, 'field_app': links})
+                    'folder': real, 'pages': pages, 'field_app': links,
+                    'media': _media_block(e.get('media'), real, biz, home)})
     return out
+
+
+def _public_module(key, found):
+    """What the page may know of one page of a linked entry: its file name, and for a page that is
+    not an add-on's (LINKED_EXTRA_PAGES) the label of its tab."""
+    m = {'file': os.path.basename(found[0])}
+    if key in LINKED_EXTRA_PAGES:
+        m['label'] = LINKED_EXTRA_PAGES[key]
+    return m
+
+
+# ------------------------------------------------------------------ photos of a linked entry
+#
+# An entry may hold a `media:` block naming the folder its pages' photos come from and which of
+# its subfolders they may come from:
+#
+#     media:
+#       root: "~/Drive/My Drive/CLIENT"      # the entry's own folder must lie inside it
+#       allow:
+#         - "MARKETING/"
+#         - "SITE PHOTOS /"                  # a folder name may end in a space (not on Windows)
+#       deny:
+#         - "PRIVATE/"
+#
+# The root gets every check of an entry's `folder`, and the entry's folder must be the root or
+# below it. Each rule is a folder path relative to the root, ending in "/", with no dot part,
+# no "..", no ":" and no backslash; one bad rule drops the whole block, and a block with no
+# allow rule serves nothing. A photo counts only when it is a .jpg, .jpeg, .png or .webp file of
+# at most MEDIA_LIMIT bytes, below an allowed folder and below no denied one (a denied folder's
+# names matched at the root or at any depth below it), both as asked for
+# and as its real path once links are followed (allow compared exactly, deny compared without
+# case, and a denied folder also matched by its identity on disk), and a regular file. The
+# entry's own `folder` is not widened by any of this: page files are still read only from it.
+
+def _media_part_ok(p):
+    """One part of a photo path or a rule: like a page path part, except that a folder name may
+    end in a space (a shared folder can be named that way), which Windows would drop, so not there."""
+    if not isinstance(p, str) or not p or not p.strip() or p in ('.', '..'):
+        return False
+    if p.startswith('.') or p.endswith('.') or p.lower() == 'claude.md':
+        return False
+    if p.endswith(' ') and os.name == 'nt':
+        return False
+    return not any(ord(c) < 32 or ord(c) == 127 or c in '/\\:' for c in p)
+
+
+def _media_rule(v):
+    """A rule as a tuple of folder names, or None."""
+    if not isinstance(v, str) or not v.endswith('/') or len(v) > 400:
+        return None
+    parts = v[:-1].split('/')
+    return tuple(parts) if parts and all(_media_part_ok(p) for p in parts) else None
+
+
+def _media_rules(block):
+    if not isinstance(block, list) or len(block) > MEDIA_RULES_MAX:
+        return None
+    rules = [_media_rule(v) for v in block]
+    return None if any(r is None for r in rules) else rules
+
+
+def _media_block(m, folder, biz, home):
+    """The checked `media:` block of one entry, {"root": real path, "allow": [rule], "deny":
+    [rule]}, or None. FOLDER is the entry's real folder."""
+    if not isinstance(m, dict) or not isinstance(m.get('root'), str) or not m['root'].strip():
+        return None
+    given = os.path.expanduser(m['root'].strip())
+    if '\x00' in given or not os.path.isabs(given) or linked_folder_refused(os.path.normpath(given), biz, home):
+        return None
+    real = _real(given)
+    try:
+        same = os.path.isdir(given) and os.path.isdir(real) and os.path.samefile(given, real)
+    except (OSError, ValueError):
+        same = False
+    if not same or linked_folder_refused(real, biz, home) or not _inside(real, folder):
+        return None
+    allow = _media_rules(m.get('allow'))
+    deny = _media_rules(m.get('deny') if m.get('deny') is not None else [])
+    if not allow or deny is None:
+        return None
+    return {'root': real, 'allow': allow, 'deny': deny}
+
+
+def _fold(name):
+    """NAME compared without case and without Unicode form: macOS keeps a name as the request
+    spelled it, so "Café" composed and decomposed must match the same deny rule."""
+    return unicodedata.normalize('NFC', name).casefold()
+
+
+def _media_allowed(media, parts):
+    """True when PARTS (a file below the root) sits below an allowed folder and no denied one."""
+    t = tuple(parts)
+    low = tuple(_fold(p) for p in t[:-1])   # the folders only
+    for d in media['deny']:
+        dl = tuple(_fold(p) for p in d)
+        # at the root or at any depth: a copy such as thumbs/PRIVATE/ holds PRIVATE's pictures too
+        if any(low[i:i + len(dl)] == dl for i in range(len(low) - len(dl) + 1)):
+            return False
+    return any(len(t) > len(a) and t[:len(a)] == a for a in media['allow'])
+
+
+def _under_denied(media, target):
+    """True when a folder on TARGET's way down from the root is a denied folder, by identity on
+    disk. Walked down from the root through TARGET's own parts, never up."""
+    denied = set()
+    for d in media['deny']:
+        try:
+            st = os.stat(os.path.join(media['root'], *d))
+        except (OSError, ValueError):
+            continue
+        denied.add((st.st_dev, st.st_ino))
+    if not denied:
+        return False
+    rel = os.path.relpath(target, media['root']).replace('\\', '/').split('/')
+    for i in range(1, len(rel)):   # each folder below the root, the file itself left out
+        try:
+            st = os.stat(os.path.join(media['root'], *rel[:i]))
+        except (OSError, ValueError):
+            return True
+        if (st.st_dev, st.st_ino) in denied:
+            return True
+    return False
+
+
+def media_file(media, parts):
+    """(real path, its stat, its content type) of the photo PARTS names below MEDIA's root, or
+    None when it fails any check (see above)."""
+    if not isinstance(media, dict) or not isinstance(parts, (list, tuple)) or not parts:
+        return None
+    if not all(_media_part_ok(p) for p in parts):
+        return None
+    if os.path.splitext(parts[-1])[1].lower() not in MEDIA_TYPES or not _media_allowed(media, parts):
+        return None
+    root = media['root']
+    try:
+        target = os.path.realpath(os.path.join(root, *parts))
+    except (OSError, ValueError):
+        return None
+    if not _inside(root, target) or os.path.normcase(root) == os.path.normcase(target):
+        return None
+    rel = os.path.relpath(target, root).replace('\\', '/').split('/')
+    ext = os.path.splitext(rel[-1])[1].lower()
+    if not all(_media_part_ok(p) for p in rel) or ext not in MEDIA_TYPES or not _media_allowed(media, rel):
+        return None
+    if _under_denied(media, target):
+        return None
+    try:
+        st = os.stat(target)
+    except (OSError, ValueError):
+        return None
+    if not stat.S_ISREG(st.st_mode) or st.st_size > MEDIA_LIMIT:
+        return None
+    return target, st, MEDIA_TYPES[ext]
+
+
+def open_media_file(path, checked):
+    """An open binary file for the photo at PATH and its stat, or None. Opened once, without
+    following a link in its last part and without waiting on a pipe; it must still be a regular
+    file of at most MEDIA_LIMIT bytes and, where the system names files by number, the very file
+    media_file checked. The caller reads it in pieces and closes it."""
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) \
+        | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOCTTY', 0)
+    try:
+        fd = os.open(path, flags)
+    except (OSError, ValueError):
+        return None
+    try:
+        fh = os.fdopen(fd, 'rb')
+    except (OSError, ValueError):
+        os.close(fd)
+        return None
+    try:
+        st = os.fstat(fh.fileno())
+        ok = stat.S_ISREG(st.st_mode) and st.st_size <= MEDIA_LIMIT
+        if ok and os.name != 'nt':
+            ok = (st.st_dev, st.st_ino) == (checked.st_dev, checked.st_ino)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        fh.close()
+        return None
+    return fh, st
 
 
 def linked_checked(folder, entry_id, addons_file=None):
@@ -960,7 +1154,7 @@ def linked_checked(folder, entry_id, addons_file=None):
 def linked_public(entries):
     """What the page may know of ENTRIES: never a folder and never a field app address."""
     return [{'id': e['id'], 'name': e['name'], 'via': e['via'], 'show': e['show'],
-             'modules': dict((k, {'file': os.path.basename(v[0])}) for k, v in sorted(e['pages'].items())),
+             'modules': dict((k, _public_module(k, v)) for k, v in sorted(e['pages'].items())),
              'field_app': [{'n': i, 'name': n} for i, (n, _u) in enumerate(e['field_app'])]}
             for e in entries]
 
