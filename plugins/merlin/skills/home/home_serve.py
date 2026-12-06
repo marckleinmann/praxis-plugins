@@ -41,14 +41,18 @@ What it answers, and nothing else:
                              folder that is unshared or removed is refused at once. Same
                              PAGE_CSP, same refusal from another website, read only. Besides
                              add-on ids, the entry may name a page under a key of
-                             home_data.LINKED_EXTRA_PAGES (library), served the same way
+                             home_data.LINKED_EXTRA_PAGES, served the same way (empty since
+                             2026-12-06: a `library:` line is ignored). The same route serves
+                             the pages of a `show: own` entry, which are the person's own tabs
   /h/<id>/linked/<entry id>/media/<path>
-                             one photo (.jpg, .jpeg, .png, .webp) below a folder the entry's
+                             one photo (.jpg, .jpeg, .png, .webp, at most 64 MB) or video
+                             (.mp4, at most 60 MB) below a folder the entry's
                              `media:` block allows and below none it denies, checked by
                              home_data.media_file again on every request, opened once without
                              following a link and checked to be the file just checked, sent in
                              pieces. Its one caller is the home page itself, which fetches it for
-                             a shared page that asked by message (home.js section 9): the Claude
+                             a shared or own page that asked by message (home.js sections 9 and
+                             10), to show or to save: the Claude
                              app's browser pane blocks every request a page with no origin makes.
                              Refused unless the browser says the request comes from this very
                              origin (a page on another local port included), and when it says it
@@ -88,10 +92,14 @@ card or null, "sample" (the address of its first sample page, or null), "samples
 addons/samples/<add-on id>/ (the same checks as for "sample"; [] when it names none), and
 "page": the /h/<id>/page/<add-on id>/<file name> address of the page file the manifest names
 for that add-on, or null. "state" stays the plugin's own state whether or not a page is named.
+When a `show: own` entry names a page for the add-on (home_data own_pages), "page" is that
+page's /h/<id>/linked/<entry id>/<add-on id>/<file name> address instead, and "entry" carries
+the entry id, so the home can fetch that entry's photos for it. Without one, "entry" is absent.
 
 data.json also carries "linked": one {"id", "name", "via", "modules": [{"id": <add-on id>, "url":
 <its /h/<id>/linked/ address>}], "field_app": [{"n", "name"}]} per `linked_folders:` entry that
-counts with show "shared", in manifest order. It never holds a folder or a field app address.
+counts with show "shared", in manifest order (never a `show: own` entry). It never holds a
+folder or a field app address.
 
 One more thing runs while data.json is built, for an add-on that is activated and names a marker
 file (the file its project folders hold, such as job.json), and only one command per add-on. An
@@ -226,9 +234,12 @@ SAMPLE_CSP = ("default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 
 # shared folder whose entry has a `media:` block may ask the home, by message, for a photo the
 # block allows, and the home fetches it and hands the bytes over (home.js section 9). So whoever
 # can edit such a page can read, and send out through a new window, any photo the allowlist
-# covers, and nothing else of this server.
+# covers, and nothing else of this server. The same holds for a page of a `show: own` entry.
+# media-src also takes blob: (2026-12-06): a video arrives as bytes the page already
+# holds, and a blob address of those bytes plays it without an 80 MB data: string. A blob the
+# page makes holds only bytes it already has, so this adds no reach.
 PAGE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
-            "font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
+            "font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; frame-ancestors 'self'; "
             "base-uri 'none'; form-action 'none'; sandbox allow-scripts allow-popups "
             "allow-popups-to-escape-sandbox")
 PAGE_TYPE = "text/html; charset=utf-8"
@@ -1344,12 +1355,19 @@ class Handler(BaseHTTPRequestHandler):
                 url = self.server.bridge.get((fid, aid), lambda: self.bridge_url(d, a, business))
             samples = sample_addresses(fid, aid, a.get("samples"), samples_root)
             own = (home.get("home_pages") or {}).get(aid)
-            page = None
-            if isinstance(own, dict) and isinstance(own.get("file"), str) and own["file"]:
+            mine = (home.get("own_pages") or {}).get(aid)
+            page = entry_id = None
+            if (isinstance(mine, dict) and isinstance(mine.get("file"), str) and mine["file"]
+                    and isinstance(mine.get("entry"), str) and ENTRY_ID.match(mine["entry"])):
+                entry_id = mine["entry"]   # a `show: own` entry's page wins
+                page = "/h/%s/linked/%s/%s/%s" % (fid, entry_id, quote(aid, safe=""), quote(mine["file"], safe=""))
+            elif isinstance(own, dict) and isinstance(own.get("file"), str) and own["file"]:
                 page = "/h/%s/page/%s/%s" % (fid, quote(aid, safe=""), quote(own["file"], safe=""))
             pages[aid] = {"state": a.get("state"), "url": url, "card": card,
                           "sample": samples[0]["url"] if samples else sample_address(fid, aid, d, samples_root),
                           "samples": samples, "page": page}
+            if entry_id:
+                pages[aid]["entry"] = entry_id
         actions = {}
         for act, key_name in ACTION_NAMES.items():
             k = action_key(secret, act, fid)

@@ -192,6 +192,10 @@ html[data-layout="top"] .framewrap{height:calc(100vh - 72px);margin-top:12px}
 .prebar b{display:block;font:600 14px/1.35 var(--ui)}
 .prebar small{color:var(--app-muted);font-size:12.5px}
 .framewrap.pre iframe{filter:grayscale(1) opacity(.5);pointer-events:none}
+.framewrap:fullscreen{height:100vh;margin:0;position:relative;background:#000}
+.framewrap:fullscreen .prebar{display:none}
+.fsexit{position:absolute;top:12px;right:12px;z-index:2}
+.fsexit[hidden]{display:none}
 .prebar.on>svg{display:none}
 .prebar .seg{max-width:100%}
 .prebar .seg button{height:30px;padding:0 13px;font-size:12.5px;white-space:nowrap}

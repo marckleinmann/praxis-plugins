@@ -34,7 +34,10 @@
                             "samples": [{"id", "label", "url"}]   one per sample business,
                                      the first being "sample"; [] when the add-on names none,
                             "page": <address of the page file the business folder's manifest
-                                     names for this add-on (home_pages), or null>}
+                                     names for this add-on (home_pages), or null; for a
+                                     `show: own` entry's page, its /linked/ address>,
+                            "entry": <12 hex characters: the `show: own` entry that page
+                                     belongs to>, absent otherwise}
           }
         }
       home.home_pages is {"<add-on id>": {"file", "project"}}: the page file's name and the "id"
@@ -132,7 +135,11 @@
       "*", not inert, no tour), under a bar naming "<entry name> · <label>", "Shared through
       <via>" and where it is read from. A field app link calls open_field_app. With no entries
       neither the section nor the button shows. A module that is not an add-on's page (an image
-      library beside a dashboard) carries its own "label", used instead of an add-on's.
+      library beside a dashboard) carries its own "label", used instead of an add-on's (none
+      since 2026-12-06). An entry with `show: own` is never listed here: its page opens as the
+      add-on's own tab, framed like a page from the business folder, under the key
+      own|<entry id>|<add-on id>. A frame gets no allow attribute: full screen goes through the
+      home (section 11).
 
    8. Switching pages from inside a shared page. A page from a shared folder may post
       {type: "merlin-open-page", v: 1, page: <module id>} to the home (target "*", since it has
@@ -141,18 +148,38 @@
       to #shared/<entry id>/<module id>. Nothing else in the message is read; no address in a
       message is ever followed.
 
-   9. Photos for a shared page. A page from a shared folder has no origin of its own, and the
-      Claude app's browser pane blocks every network request such a page makes (measured
+   9. Photos for a shared or own page. A page from a linked folder has no origin of its own, and
+      the Claude app's browser pane blocks every network request such a page makes (measured
       2026-12-04), so it asks the home: {type: "merlin-media", v: 1, id: <number or short text>,
       path: <a path relative to the entry's photo folder, parts joined by "/">}. Taken only from
-      the current shared frame's window, with origin "null" (sections 8 and 9 both). The home builds the address itself, from its own folder
+      the current shared or own frame's window, with origin "null" (sections 8 to 10). The home builds the address itself, from its own folder
       id and that frame's entry id: /h/<id>/linked/<entry id>/media/<each part encoded>, and
       refuses an empty part, ".", "..", a backslash or a control character. It fetches that
       address from its own origin (no redirect followed), at most MEDIA_RUN at once and
-      MEDIA_WAIT waiting, and posts back {type: "merlin-media", v: 1, id, ok: true, contentType,
-      bytes: <ArrayBuffer>} for a 200 answer typed image/jpeg, image/png or image/webp, else
+      MEDIA_WAIT waiting, and of those at most one video (a path ending .mp4) at once, and posts
+      back {type: "merlin-media", v: 1, id, ok: true, contentType, bytes: <ArrayBuffer>} for a
+      200 answer typed image/jpeg, image/png or image/webp, or video/mp4 for a .mp4 path, else
       {type: "merlin-media", v: 1, id, ok: false}, target "*", and only while that same frame is
       still the one shown. The server decides which photos exist; the home only carries them.
+
+  10. Saving a file for a shared or own page. The page's frame cannot start a download, so it
+      asks: {type: "merlin-download", v: 1, id, path}, taken exactly as in section 9. The home
+      builds the same /media/ address, fetches it (only while the person has just clicked, as
+      navigator.userActivation says; one download at a time, a second while one runs refused;
+      at most SAVE_MAX for one frame), and only if the answer is a 200 of a section 9 type that
+      matches the name (video/mp4 for .mp4 only) and that same frame is still the one shown,
+      saves it under the file's own name, cleaned (no folder, control or
+      direction character, nothing Windows or macOS refuses, at most 120 characters). It posts
+      back {type: "merlin-download", v: 1, id, ok}. No name or address in a message is used.
+      Every fetch of sections 9 and 10 gives up after MEDIA_TIMEOUT (a photo) or VIDEO_TIMEOUT (a
+      video, a download), so a file that never arrives frees its lane.
+
+  11. Full screen for a shared or own page. {type: "merlin-fullscreen", v: 1, on: true | false},
+      taken as in section 9. With on true, and only while the person has just clicked, the home
+      shows its own frame box (#framewrap) full screen, with its own "Exit full screen" button;
+      on false leaves full screen. Each change, and each refusal, is posted back as
+      {type: "merlin-fullscreen", v: 1, on: <whether the box is full screen now>}, target "*".
+      Leaving the page leaves full screen.
 */
 (function () {
   'use strict';
@@ -396,6 +423,7 @@
         marker: a.marker, product_page: a.product_page, sample_pages: a.sample_pages,
         state: p.state || a.state || 'not-activated', url: p.url || null, sample: p.sample || null,
         page: typeof p.page === 'string' && p.page ? p.page : null,
+        entry: typeof p.entry === 'string' && /^[0-9a-f]{12}$/.test(p.entry) ? p.entry : null,
         samples: cleanSamples(p.samples, p.sample),
         card: p.card && typeof p.card === 'object' && Array.isArray(p.card.projects) ? p.card : null
       };
@@ -412,9 +440,10 @@
   /* The add-on whose page lives in this project's folder, or null. */
   function dashboardOf(p) {
     var own = (HOME && HOME.home_pages) || {};
+    var mine = (HOME && HOME.own_pages) || {};
     var all = addons();
     for (var i = 0; i < all.length; i++) {
-      var o = own[all[i].id];
+      var o = mine[all[i].id] || own[all[i].id];
       if (all[i].page && o && o.project && p && o.project === p.id) return all[i];
     }
     return null;
@@ -1082,6 +1111,8 @@
   function closeFrame() {
     stopTour();
     media.waiting = [];
+    media.saves = 0;
+    leaveFullscreen();
     var f = $('#framewrap iframe');
     if (f) f.remove();
     state.frameKey = null;
@@ -1105,6 +1136,8 @@
     /* A page from the business folder is locked down by the header the server sends with it.
        The frame itself gets no sandbox attribute: the Claude app's browser pane refuses to load
        a frame that has one (measured 2026-11-30), and the page would stay blank. */
+    /* No allow attribute: a page that asks for full screen asks the home (section 11), so a
+       page that moved its frame to another website never gets full screen of its own. */
     f.src = src;
     $('#framewrap').appendChild(f);
     state.frameKey = key;
@@ -1116,8 +1149,34 @@
 
   /* Photos for a shared page (section 9 at the top). */
   var MEDIA_RUN = 6, MEDIA_WAIT = 400;
-  var MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-  var media = { running: 0, waiting: [] };
+  var MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4'];
+  var media = { running: 0, video: 0, waiting: [], saving: false, saves: 0 };
+  var MEDIA_TIMEOUT = 60000, VIDEO_TIMEOUT = 180000, SAVE_MAX = 20;
+
+  /* A fetch that gives up, reading included: a file that never arrives (a Drive file still
+     downloading) must not hold its lane for good. READ(response) returns the body, or null. */
+  function fetchFor(url, ms, read) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer;
+    var gaveUp = new Promise(function (resolve, reject) {
+      timer = setTimeout(function () { if (ctl) ctl.abort(); reject(new Error('timeout')); }, ms);
+    });
+    var opts = { cache: 'no-store', credentials: 'same-origin', redirect: 'error' };
+    if (ctl) opts.signal = ctl.signal;
+    return Promise.race([fetch(url, opts).then(read), gaveUp]).then(function (body) { clearTimeout(timer); return body; },
+      function (e) { clearTimeout(timer); throw e; });
+  }
+
+  /* True while the person has just clicked or pressed a key: a click inside the frame counts for
+     the home too. Without the API, nothing that needs it runs. */
+  function personActed() {
+    var u = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    return !!(u && u.isActive);
+  }
+
+  function isVideo(path) {
+    return /\.mp4$/i.test(path);
+  }
 
   function mediaAddress(eid, path) {
     if (typeof path !== 'string' || !path || path.length > 1024) return null;
@@ -1142,20 +1201,31 @@
 
   function mediaNext() {
     while (media.running < MEDIA_RUN && media.waiting.length) {
-      var job = media.waiting.shift();
+      var at = -1;
+      for (var i = 0; i < media.waiting.length; i++) {
+        if (!media.waiting[i].video || !media.video) { at = i; break; }  /* one video at a time */
+      }
+      if (at < 0) return;
+      var job = media.waiting.splice(at, 1)[0];
       if ($('#framewrap iframe') !== job.f || state.frameKey !== job.key) continue;  /* left that page */
       media.running++;
+      if (job.video) media.video++;
       (function (job) {
         var type = null;
-        fetch(job.url, { cache: 'no-store', credentials: 'same-origin', redirect: 'error' }).then(function (r) {
+        fetchFor(job.url, job.video ? VIDEO_TIMEOUT : MEDIA_TIMEOUT, function (r) {
           type = ((r.headers && r.headers.get('Content-Type')) || '').split(';')[0].trim().toLowerCase();
           if (!r.ok || r.status !== 200 || MEDIA_TYPES.indexOf(type) < 0) return null;
+          if ((type === 'video/mp4') !== job.video) return null;
           return r.arrayBuffer();
         }).then(function (bytes) {
           mediaAnswer(job.f, job.key, job.id, bytes ? { type: type, bytes: bytes } : null);
         }, function () {
           mediaAnswer(job.f, job.key, job.id, null);
-        }).then(function () { media.running--; mediaNext(); });
+        }).then(function () {
+          media.running--;
+          if (job.video) media.video--;
+          mediaNext();
+        });
       })(job);
     }
   }
@@ -1166,8 +1236,89 @@
     var url = mediaAddress(eid, d.path);
     if (!url) return mediaAnswer(f, state.frameKey, id, null);
     if (media.waiting.length >= MEDIA_WAIT) return mediaAnswer(f, state.frameKey, id, null);
-    media.waiting.push({ f: f, key: state.frameKey, id: id, url: url });
+    media.waiting.push({ f: f, key: state.frameKey, id: id, url: url, video: isVideo(d.path) });
     mediaNext();
+  }
+
+  /* A page asks the home to save one of its files (section 10 at the top). */
+  function saveName(path) {
+    /* the file's own name: no folder, no control or direction character, nothing Windows or
+       macOS refuses in a name, no leading or trailing dot or space, at most 120 characters */
+    var name = String(path).split('/').pop();
+    if (name.normalize) name = name.normalize('NFC');
+    name = name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\\/:*?"<>|]/g, '')
+      .replace(/^[\s.]+|[\s.]+$/g, '');
+    if (name.length > 120) name = name.slice(-120).replace(/^[\s.]+/, '');
+    return name || 'download';
+  }
+
+  function downloadAnswer(f, frameKey, id, ok) {
+    if ($('#framewrap iframe') !== f || state.frameKey !== frameKey || !f.contentWindow) return;
+    try { f.contentWindow.postMessage({ type: 'merlin-download', v: 1, id: id, ok: !!ok }, '*'); } catch (e) { /* frame gone */ }
+  }
+
+  function downloadRequest(f, eid, d) {
+    var id = d.id, key = state.frameKey;
+    if (!((typeof id === 'number' && isFinite(id)) || (typeof id === 'string' && id.length <= 64))) return;
+    var url = mediaAddress(eid, d.path);
+    /* only right after a click, one at a time, at most SAVE_MAX for one page */
+    if (!url || media.saving || media.saves >= SAVE_MAX || !personActed()) return downloadAnswer(f, key, id, false);
+    media.saving = true;
+    media.saves++;
+    var type = null;
+    fetchFor(url, VIDEO_TIMEOUT, function (r) {
+      type = ((r.headers && r.headers.get('Content-Type')) || '').split(';')[0].trim().toLowerCase();
+      if (!r.ok || r.status !== 200 || MEDIA_TYPES.indexOf(type) < 0) return null;
+      if ((type === 'video/mp4') !== isVideo(d.path)) return null;
+      return r.blob();
+    }).then(function (blob) {
+      /* saved only while that same page is still the one shown */
+      if (!blob || $('#framewrap iframe') !== f || state.frameKey !== key) return false;
+      var u = URL.createObjectURL(new Blob([blob], { type: type }));
+      var a = document.createElement('a');
+      a.href = u;
+      a.download = saveName(d.path);
+      a.rel = 'noopener';
+      a.hidden = true;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+      return true;
+    }).then(function (ok) {
+      downloadAnswer(f, key, id, ok);
+    }, function () {
+      downloadAnswer(f, key, id, false);
+    }).then(function () { media.saving = false; });
+  }
+
+  /* A page asks for full screen (section 11 at the top): the home shows its own frame box full
+     screen, with its own way out, and tells the page when that changes. */
+  function fsBox() { return $('#framewrap'); }
+
+  function fullscreenNow() {
+    return !!(document.fullscreenElement && document.fullscreenElement === fsBox());
+  }
+
+  function leaveFullscreen() {
+    if (fullscreenNow() && document.exitFullscreen) {
+      try { document.exitFullscreen().catch(function () {}); } catch (e) { /* already out */ }
+    }
+  }
+
+  function tellFullscreen() {
+    var f = $('#framewrap iframe');
+    if (!f || !f.contentWindow || !state.framePage) return;
+    try { f.contentWindow.postMessage({ type: 'merlin-fullscreen', v: 1, on: fullscreenNow() }, '*'); } catch (e) { /* gone */ }
+  }
+
+  function fullscreenRequest(f, d) {
+    if (d.on === false) return leaveFullscreen();
+    var box = fsBox();
+    if (d.on !== true || fullscreenNow() || !box || !box.requestFullscreen || !personActed()) return tellFullscreen();
+    try {
+      box.requestFullscreen().then(null, tellFullscreen);
+    } catch (e) { tellFullscreen(); }
   }
 
   /* A shared page asks to show another page of its own entry (section 8 at the top), or asks for
@@ -1180,11 +1331,14 @@
     if (e.origin !== 'null') return;
     if (!state.framePage || typeof state.frameKey !== 'string') return;
     var key = state.frameKey.split('|');
-    if (key.length !== 3 || key[0] !== 'shared') return;
+    /* shared|<entry>|<module> (section 7) or own|<entry>|<add-on> (a `show: own` entry's page) */
+    if (key.length !== 3 || (key[0] !== 'shared' && key[0] !== 'own') || !/^[0-9a-f]{12}$/.test(key[1])) return;
     var d = e.data;
     if (!d || typeof d !== 'object' || d.v !== 1) return;
     if (d.type === 'merlin-media') return mediaRequest(f, key[1], d);
-    if (d.type !== 'merlin-open-page') return;
+    if (d.type === 'merlin-download') return downloadRequest(f, key[1], d);
+    if (d.type === 'merlin-fullscreen') return fullscreenRequest(f, d);
+    if (key[0] !== 'shared' || d.type !== 'merlin-open-page') return;
     if (typeof d.page !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(d.page)) return;
     var sh = findShared(key[1], d.page);
     if (!sh || sh.module.id === key[2]) return;
@@ -1329,7 +1483,9 @@
     } else if (a && a.page) {
       showView('plugin');
       drawBanner(a, false);
-      openFrame(a.id + '|own', a, false, null, true);
+      /* A page from a `show: own` entry is keyed by its entry, so the home can carry that
+         entry's photos to it (section 9); a page from the business folder has none. */
+      openFrame(a.entry ? 'own|' + a.entry + '|' + a.id : a.id + '|own', a, false, null, true);
       light(a.id);
     } else if (a) {
       var pre = showsSample(a);
@@ -1441,6 +1597,12 @@
 
     window.addEventListener('hashchange', route);
     window.addEventListener('message', onFrameMessage);
+    document.addEventListener('fullscreenchange', function () {
+      var x = $('#fsExit');
+      if (x) x.hidden = !fullscreenNow();
+      tellFullscreen();
+    });
+    if ($('#fsExit')) $('#fsExit').addEventListener('click', leaveFullscreen);
     $('#railToggle').addEventListener('click', function () {
       H.setAttribute('data-rail', H.getAttribute('data-rail') === 'open' ? 'closed' : 'open');
     });

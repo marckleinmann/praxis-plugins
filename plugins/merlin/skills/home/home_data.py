@@ -108,6 +108,8 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
   "addons_file": {"path", "found": bool},
   "home_pages": {<add-on id>: {"file": the page file's own name,
                                "project": the "id" of the project holding it, or null}},
+  "own_pages": {<add-on id>: {"entry": the id of the `show: own` entry, "file": the page file's
+                              own name, "project": the "id" of the project holding it, or null}},
   "linked": [{"id": 12 hex characters, "name", "via": text or null, "show": "shared",
               "modules": {<add-on id>: {"file": the page file's own name}},
               "field_app": [{"n": its number in the entry, "name"}]}],
@@ -151,8 +153,8 @@ home folder's own Claude files above). The HQ manifest may hold a top-level bloc
 
 read with PyYAML when it imports, else by a small line reader for exactly this block form
 (fallback_linked_folders). At most 20 entries and 20 field app links per entry. An entry counts
-only when: `name` is one line of 1 to 40 characters; `show` is "shared" (any other value is
-ignored); `folder` is an absolute path (a leading ~ is allowed) of a folder that exists now, both
+only when: `name` is one line of 1 to 40 characters; `show` is "shared" or "own" (any other
+value is ignored); `folder` is an absolute path (a leading ~ is allowed) of a folder that exists now, both
 as written and as its real path not a filesystem or drive root, not the home folder itself and
 not a folder holding the home folder or the business folder. The named folder may sit below a
 dot folder (Google Drive keeps a shared folder under .shortcut-targets-by-id and links it into
@@ -166,6 +168,11 @@ dot part below the named folder, no link leading out of it, a regular .html file
 PAGE_LIMIT bytes. A `field_app` row counts when its name is 1 to 40 characters and its address
 is an https://fieldapp.praxisatwork.com/ address with no user and no port. "linked" carries no
 folder and no address: the server finds both again on every request (linked_checked).
+An entry with `show: own` is this person's own folder, kept outside the business folder (or
+inside it): its add-on pages are their own tabs, listed in "own_pages", and the entry never
+appears in "linked" (Shared with you). For each add-on the first own entry naming a page wins,
+and wins over a `home_pages` line for that add-on, which then leaves "home_pages". A home that
+predates `show: own` skips such an entry whole, so writing one never breaks an older home.
 On Windows read_page_file cannot open without following a link and skips the same-file check,
 as it already does for a home_pages file: an accepted risk, since the page is still served
 sandboxed to this computer only.
@@ -715,15 +722,27 @@ def read_page_file(path, checked):
 LINKED_MAX = 20            # entries read from one manifest
 LINKED_LINKS_MAX = 20      # field app links read from one entry
 LINKED_NAME_MAX = 40       # characters in a name or a "via" text
-LINKED_SHOWS = ('shared',)  # where an entry may show; anything else is ignored
-# Page keys a linked entry may name besides add-on ids, with the label its tab shows. Never an
-# add-on's own page: a page the add-on's dashboard opens beside it, such as an image library.
-LINKED_EXTRA_PAGES = {'library': 'Asset library'}
+# Where an entry may show; anything else is ignored. "shared": under Shared with you. "own": the
+# entry's add-on pages are this person's own tabs (Marketing), never a Shared with you row.
+LINKED_SHOWS = ('shared', 'own')
+# Page keys a linked entry may name besides add-on ids, with the label its tab shows. Empty since
+# 2026-12-06: the asset library became the Marketing dashboard's Assets tab, so a
+# `library:` line a manifest still holds is ignored, with no error.
+LINKED_EXTRA_PAGES = {}
 # Never a page key: the photo route sits at /linked/<entry id>/media/.
 LINKED_RESERVED = ('media',)
 # Photos a linked entry's `media:` block lets its pages show: these types only, at most this big.
-MEDIA_TYPES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
-MEDIA_LIMIT = 64 * 1024 * 1024
+MEDIA_TYPES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+               '.mp4': 'video/mp4'}
+MEDIA_LIMIT = 64 * 1024 * 1024        # a photo
+MEDIA_VIDEO_LIMIT = 60 * 1024 * 1024  # a video (.mp4): the page holds it whole, as a blob
+MEDIA_VIDEO_TYPES = ('.mp4',)
+
+
+def media_limit(name):
+    """The most bytes a media file named NAME may hold: MEDIA_VIDEO_LIMIT for a video, else
+    MEDIA_LIMIT."""
+    return MEDIA_VIDEO_LIMIT if os.path.splitext(name)[1].lower() in MEDIA_VIDEO_TYPES else MEDIA_LIMIT
 MEDIA_RULES_MAX = 20
 FIELD_APP = 'https://fieldapp.praxisatwork.com/'
 FIELD_APP_HOST = 'fieldapp.praxisatwork.com'
@@ -981,7 +1000,7 @@ def _public_module(key, found):
 # below it. Each rule is a folder path relative to the root, ending in "/", with no dot part,
 # no "..", no ":" and no backslash; one bad rule drops the whole block, and a block with no
 # allow rule serves nothing. A photo counts only when it is a .jpg, .jpeg, .png or .webp file of
-# at most MEDIA_LIMIT bytes, below an allowed folder and below no denied one (a denied folder's
+# at most MEDIA_LIMIT bytes, or a .mp4 video of at most MEDIA_VIDEO_LIMIT bytes, below an allowed folder and below no denied one (a denied folder's
 # names matched at the root or at any depth below it), both as asked for
 # and as its real path once links are followed (allow compared exactly, deny compared without
 # case, and a denied folder also matched by its identity on disk), and a regular file. The
@@ -1103,7 +1122,7 @@ def media_file(media, parts):
         st = os.stat(target)
     except (OSError, ValueError):
         return None
-    if not stat.S_ISREG(st.st_mode) or st.st_size > MEDIA_LIMIT:
+    if not stat.S_ISREG(st.st_mode) or st.st_size > media_limit(rel[-1]):
         return None
     return target, st, MEDIA_TYPES[ext]
 
@@ -1111,7 +1130,7 @@ def media_file(media, parts):
 def open_media_file(path, checked):
     """An open binary file for the photo at PATH and its stat, or None. Opened once, without
     following a link in its last part and without waiting on a pipe; it must still be a regular
-    file of at most MEDIA_LIMIT bytes and, where the system names files by number, the very file
+    file of at most media_limit(PATH) bytes and, where the system names files by number, the very file
     media_file checked. The caller reads it in pieces and closes it."""
     flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) \
         | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOCTTY', 0)
@@ -1126,7 +1145,7 @@ def open_media_file(path, checked):
         return None
     try:
         st = os.fstat(fh.fileno())
-        ok = stat.S_ISREG(st.st_mode) and st.st_size <= MEDIA_LIMIT
+        ok = stat.S_ISREG(st.st_mode) and st.st_size <= media_limit(path)
         if ok and os.name != 'nt':
             ok = (st.st_dev, st.st_ino) == (checked.st_dev, checked.st_ino)
     except (OSError, ValueError):
@@ -1149,6 +1168,21 @@ def linked_checked(folder, entry_id, addons_file=None):
         if e['id'] == entry_id:
             return e
     return None
+
+
+def own_pages(entries):
+    """{add-on id: {"entry": entry id, "file": the page file's own name, "path": its real path}}
+    (read_home swaps "path" for "project") for the pages of the
+    `show: own` entries of ENTRIES: this person's own tabs. Per add-on the first own entry in
+    manifest order that names a page for it wins; a later one adds nothing for that add-on."""
+    out = {}
+    for e in entries:
+        if e.get('show') != 'own':
+            continue
+        for k, found in sorted(e['pages'].items()):
+            if k not in out:
+                out[k] = {'entry': e['id'], 'file': os.path.basename(found[0]), 'path': found[0]}
+    return out
 
 
 def linked_public(entries):
@@ -1791,15 +1825,23 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     rows, found = read_addon_list(addons_path)
 
     addon_ids = set(r.get('id') for r in rows if isinstance(r.get('id'), str))
-    pages = {}
-    for aid, path in sorted(home_page_files(business, dp['manifest'], addon_ids).items()):
+    def holder_of(path):
         holder = None
         for p in projects:
             pr = _real(p['path'])
             if _inside(pr, path) and (holder is None or len(pr) > len(holder[0])):
                 holder = (pr, p['id'])
-        pages[aid] = {'file': os.path.basename(path), 'project': holder[1] if holder else None}
-    linked = linked_public(linked_entries(business, dp['manifest'], addon_ids)) if layout != 'ambiguous' else []
+        return holder[1] if holder else None
+
+    pages = {}
+    for aid, path in sorted(home_page_files(business, dp['manifest'], addon_ids).items()):
+        pages[aid] = {'file': os.path.basename(path), 'project': holder_of(path)}
+    entries = linked_entries(business, dp['manifest'], addon_ids) if layout != 'ambiguous' else []
+    own = own_pages(entries)
+    for aid, o in own.items():
+        pages.pop(aid, None)   # a `show: own` entry's page wins over a `home_pages` line
+        o['project'] = holder_of(o.pop('path'))   # a project of this folder holding it, or None
+    linked = linked_public([e for e in entries if e['show'] == 'shared'])
 
     return {
         'schema': SCHEMA,
@@ -1817,6 +1859,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
         'addons': addon_states(rows, installed, read_catalog()),
         'addons_file': {'path': addons_path, 'found': found},
         'home_pages': pages,
+        'own_pages': own,
         'linked': linked,
         'install': {'business_folder': business, 'merlin_files': hq, 'project_count': len(projects),
                     'construction_project_count': jobs['count']},
