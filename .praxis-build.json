@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.6.11",
-      "hash": "9055173134e6aafcffffeb1d85dd455b9434256bd6bfd93048acb390fac2a281",
+      "version": "1.7.0",
+      "hash": "25f9d1cf4182e51be1fd6f2c969ff4386203a6a757e0f2e091a72011e65aa314",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "7d8042b85e9ab1c885587e5a032d9e3feb01fd253e624c78e22c293768568350",
-        ".codex-plugin/plugin.json": "150488654df9b1b984d28ea35d01e3312f520e4a0ddec4c60399cb701752a984",
+        ".claude-plugin/plugin.json": "0e1674b347fce04eb29e31cf16819a5633885856c89e5d28673aeab8c7ea08db",
+        ".codex-plugin/plugin.json": "b93b9a43cbb89acccb6bd47e3f4e13794e87a923f5bf66d69a381bbdb0ddc7fc",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -76,13 +76,15 @@
         "skills/home/shell/home.js": "b04715af03c1b8fa80d1823ed125c41bf8ccbbd034dabeb4c59c31b708030f5e",
         "skills/home/shell/merlin-logo-master-dark.svg": "479521b3914d83bf226b0b74a3a021ff0369b2d3013089285cee28ba45759b80",
         "skills/home/shell/merlin-logo-master-light.svg": "484b34bd72541f93e2be2f2ce0b1ed58ba0289e54e5805db88aef1b8dfea4e0d",
-        "skills/meeting-dissect/SKILL.md": "c105fcc08aa443b0d3390d92e6802288d8ad2a6617db5b6028e86599a50d8038",
-        "skills/meeting-dissect/extraction-prompt.md": "6601d060a3aa5ffa35a2449c7327a3e84876f04cc5a3180c77894b41aa213995",
-        "skills/meeting-dissect/scripts/carry_forward.py": "c70519625860055b2522efa1806ff05e990c251814d368e51ada48a57c035372",
+        "skills/meeting-dissect/SKILL.md": "f975ea3a40816637fb7b6170c019d3816f36ef2e4a153240cd1f03662fb4a736",
+        "skills/meeting-dissect/extraction-prompt.md": "31c678a352eadf6ed9744ffa3ef23daa165894da28997b92df18cb46f6fee330",
+        "skills/meeting-dissect/scripts/carry_forward.py": "4a66bf4780a3470a98dd646fd491a0388920fc246e70565009e17ff95ef11411",
+        "skills/meeting-dissect/scripts/confidence.py": "9681cd6ce346b1fa3f01aef8cc77692a695c43efda218f98afec0a3cfc779e24",
         "skills/meeting-dissect/scripts/coverage.py": "032025ac3f323cd353a72fcf47467fefc3592aa2ac0f76eb2bd2726b667abc54",
         "skills/meeting-dissect/scripts/diff_passes.py": "d654bbe2d3f96d06ae9db92496dc07c0cf1e117239b5cd520e00e933dd236c21",
-        "skills/meeting-dissect/scripts/dissect_lib.py": "554044a9e0ed175251f35a6dfb8a6b0c9a53e07d2c7257a6b4b25630fa6b87c2",
+        "skills/meeting-dissect/scripts/dissect_lib.py": "f7375976eaa6188a7a54832221e3f3952fe5757a24cd56bbb38278ceb324384a",
         "skills/meeting-dissect/scripts/granola_screenshots.py": "94b3b014ea2d3f8871827d48f88f4e0e6626fb7b79899f7f0d62e88c4d79f4f2",
+        "skills/meeting-dissect/scripts/summary_check.py": "d7ceb2771574ab913ecfcbea9400a05289aab4011d26654609109936d9232b96",
         "skills/meeting-dissect/scripts/validate.py": "3877d888a30bd0b5f3d7644f82ceac6f3eebee5f8c62a8d8bc9c515aa701560f",
         "skills/project-from-folder/SKILL.md": "39dc8b5d77bba9c08af01d0de9c74ffeb8a94c55b989114e6fbef37188dff269",
         "skills/project-from-folder/scripts/inventory.py": "36eca48429c7efc3b80f26a4a75dcbc756c4d84472672029f31d1e21b1e69d19",

@@ -11,10 +11,12 @@ import os
 import re
 
 CLOSED_STATUSES = {"fulfilled", "withdrawn", "superseded"}
-# Owed work: stays under "Still open from prior meetings".
-OWED_TAGS = {"ASK", "OPEN", "RISK", "COMMITMENT", "OFFER"}
+# Owed work: stays under "Still open from prior meetings". BUG and FEATURE are
+# owed so a problem raised twice and never fixed is flagged.
+OWED_TAGS = {"ASK", "OPEN", "RISK", "COMMITMENT", "OFFER", "BUG", "FEATURE"}
 # Facts that stay true until something changes them: "Standing context".
-STANDING_TAGS = {"OBJECTION", "CONSTRAINT", "SPEC", "PRIORITY", "DECISION"}
+# PROOF (a quotable statement about results) is never owed work.
+STANDING_TAGS = {"OBJECTION", "CONSTRAINT", "SPEC", "PRIORITY", "DECISION", "PROOF"}
 ALL_TAGS = OWED_TAGS | STANDING_TAGS
 
 UNLABELLED = "(unlabelled)"

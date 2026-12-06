@@ -4,7 +4,7 @@
 Finds the latest prior dissect for a client corpus and emits every item it
 holds, whatever its tag, sorted into the three sections a new dissect writes:
 
-  ## Still open from prior meetings   owed work (ASK, OPEN, RISK, COMMITMENT, open OFFER)
+  ## Still open from prior meetings   owed work (ASK, OPEN, RISK, COMMITMENT, BUG, FEATURE, open OFFER)
   ## Standing context                 facts (OBJECTION, CONSTRAINT, SPEC, PRIORITY, DECISION, declined OFFER)
   ## Closed since last meeting        items already closed in the prior file, with a pointer
 

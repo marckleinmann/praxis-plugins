@@ -5,7 +5,7 @@ Read by both readings (SKILL.md Step 3 and Step 3B). One file, so the two readin
 
 ## Your job
 
-Read the transcript at the path you were given, start to finish. Write every item the other party asked for, specified, ranked, objected to, offered, constrained, committed to, left open, decided, or feared. Also every commitment, offer and decline of the user's own side.
+Read the transcript at the path you were given, start to finish. Write every item the other party asked for, specified, ranked, objected to, offered, constrained, committed to, left open, decided, or feared, every problem they reported with the user's product or service, everything they wished it did, and every quotable statement about their results. Also every commitment, offer and decline of the user's own side.
 
 Completeness is the product. A missed item is invisible to everyone after you. An extra item costs the reviewer two seconds.
 
@@ -33,6 +33,9 @@ Completeness is the product. A missed item is invisible to everyone after you. A
 | `OPEN` | A question raised and not settled. |
 | `DECISION` | Something settled in the call. |
 | `RISK` | A stated fear, a prior bad experience, or a claim of ours that could overpromise. |
+| `BUG` | A problem they report with the user's product or service: something that broke, behaved wrong or confused them. |
+| `FEATURE` | A feature or service they wish the user had, or something they wish the user's product or service did differently. |
+| `PROOF` | A statement about their results or experience after using the user's product or service that could be quoted: a number, a before and after, praise. Word for word. |
 
 ## Rules
 
