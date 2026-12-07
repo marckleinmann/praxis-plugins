@@ -14,7 +14,11 @@ skills and plugins. It only shows. Nothing is made or changed from it except its
 settings (menu position and light or dark).
 
 A small home server on this computer serves the page. It listens on this computer only,
-stops by itself after 8 hours with no use, and never writes in your business folder.
+stops by itself after 8 hours with no use, and writes in your business folder only in the
+post window on the Marketing tab: when you change a post's words and click away, it saves them
+to that post's own draft file and keeps the last version beside it (a `.bak` file), and words
+typed into an empty calendar slot become a new draft in the Marketing project's
+`outputs/post-previewer/`. A post that already went out cannot be changed there.
 
 The one script is `<plugin-root>/hooks/home_context.py`, written `<home>` below. Run it
 with `python3 -I -B`. In every command, `<folder>` is the folder this chat is open on, as a

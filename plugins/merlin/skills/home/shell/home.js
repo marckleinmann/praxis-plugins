@@ -23,6 +23,8 @@
             "open_folder": <address>,   opens a project folder in Finder or File Explorer
             "open_claude": <address>,   starts a new Claude Code chat on a project folder
             "open_field_app": <address> opens a field app address a shared folder's entry names
+            "post_words":  <address>,   saves a post's words (POST, section 12)
+            "post_create": <address>    starts a draft for an empty calendar slot (POST, section 12)
           },
           "addon_pages": {
             "<add-on id>": {"state": "activated" | "bought-not-installed" | "not-activated",
@@ -50,8 +52,9 @@
       A missing "settings" value means the default: menu "top", look "dark". A missing action
       means the page cannot do that thing; it says so in a short note and changes nothing.
 
-   4. Actions. The server answers GET and HEAD only, so every action is a GET. Each address
-      in "actions" already carries its own key. The page never edits what the server put in
+   4. Actions. The five actions below are GETs. The two writes of section 12, post_words and
+      post_create, are the only POSTs the server takes; every other address answers GET and HEAD
+      only. Each address in "actions" already carries its own key. The page never edits what the server put in
       the address: it parses it with new URL(address, location.href) and adds its own values
       with searchParams.set, then sends GET with fetch, same origin, no body. These values:
         settings     menu=top|side and look=dark|light, always both
@@ -180,6 +183,40 @@
       on false leaves full screen. Each change, and each refusal, is posted back as
       {type: "merlin-fullscreen", v: 1, on: <whether the box is full screen now>}, target "*".
       Leaving the page leaves full screen.
+
+  12. The post window over the Marketing calendar. The Marketing tab's own page (frame key
+      marketing|own, a page from the business folder, or own|<entry>|marketing, a `show: own`
+      entry's page; never a sample, a shared page or another add-on) draws its calendar board in
+      a frame of its own, so the home takes {type: "merlin-preview", v: 1, ...} with origin "null"
+      from that page's window or from a window whose parent is that window (the board), one level
+      only. Two messages come in:
+        {ready: true, cards: [...], stages: [...]}  the board's cards in calendar order, each
+                 {key, n, date, time, ch, chName, format, topic, stage, result, warn, links}, and
+                 its stage ladder [{name, color}]. Every field is type checked and cut to size, a
+                 card with a bad key or date is dropped, a colour that is not #rrggbb is grey, and
+                 a link is kept only as https:// text, never opened. Drawn with textContent only.
+        {open: <card key>}  only right after the person clicked (navigator.userActivation). The
+                 home answers {ack: <card key>, ok: true} to the sender and opens the window.
+      When the window closes the home posts {closed: <card key>} to the board, target "*", so it
+      can put focus back on that card. A card key is <YYYY-MM-DD>-<channel code>-<n>.
+      The window reads GET post/<card key>.json beside home.html: the card's posts, each with its
+      words, its pictures and videos (route addresses under post/<card key>/media/, nothing else
+      is loaded) and a hash ("base") of the words as read. It shows the stage in the board's own
+      colour, the channel and surface switches, previous and next card, and close (Esc, the close
+      button, a scrim click; focus goes back to the frame). The words save when the box loses
+      focus, never by a button:
+        post_words   POST with card=, post= and base= set by searchParams on the action's address,
+                     the words as the body, Content-Type text/plain;charset=utf-8. A 409 means the
+                     file changed since it was read: the window shows the file's words, unsaved.
+        post_create  for a card with no post, its first words, with card=, plat= (from the card's
+                     channel code: ig, fb or li) and when=. It makes a draft and its record; later
+                     saves go through post_words.
+      A Pub card's words are read only, and so is every card until the board's ready message
+      says its stage. #marketing/post/<card key> opens the Marketing page on its calendar
+      (#calendar added to the page address) with the window on that card; a click on a card sets
+      that address with history.replaceState, and close sets #marketing back the same way. When
+      drawn, window.MERLIN_PREVIEW_READY is {card, posts: [{id, chars, media}]}, for a chat's
+      check.
 */
 (function () {
   'use strict';
@@ -1109,6 +1146,10 @@
   }
 
   function closeFrame() {
+    if (pv.open) pvClose(true);
+    pv.cards = [];
+    pv.stages = [];
+    pv.src = null;
     stopTour();
     media.waiting = [];
     media.saves = 0;
@@ -1325,7 +1366,11 @@
      a photo (section 9). */
   function onFrameMessage(e) {
     var f = $('#framewrap iframe');
-    if (!f || !f.contentWindow || e.source !== f.contentWindow) return;
+    if (!f || !f.contentWindow) return;
+    var d0 = e.data;
+    /* the post window (section 12) also takes its message from the board one frame down */
+    if (d0 && typeof d0 === 'object' && d0.type === 'merlin-preview') return previewMessage(f, e);
+    if (e.source !== f.contentWindow) return;
     /* The shared page is sandboxed, so its messages come from origin "null". A page with a real
        origin in the same frame (the shared page moved its frame elsewhere) is not it. */
     if (e.origin !== 'null') return;
@@ -1411,7 +1456,833 @@
     $('#preS').hidden = !$('#preS').textContent;
   }
 
+  /* ---------------------------------------------------------------- the post window (section 12) */
+
+  var CARD_KEY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z]{2,4}-[0-9]{1,2}$/;
+  var PV_PLATS = {
+    instagram: { label: 'Instagram', cut: 'Instagram shows the first 125 characters, then “… more”.',
+      surfs: ['reel', 'feed45'], caption: 'Instagram caption' },
+    facebook: { label: 'Facebook', cut: 'Facebook shows the first 250 characters on a phone, then “See more”.',
+      surfs: ['feed45', 'reel'], caption: 'Facebook post' },
+    linkedin: { label: 'LinkedIn', cut: 'LinkedIn shows the first 210 characters on a computer, 140 on a phone.',
+      surfs: ['single', 'square'], caption: 'LinkedIn post' }
+  };
+  var PV_SURFS = {
+    reel: { label: 'Reel', ar: 9 / 16, reel: true }, feed45: { label: 'Feed 4:5', ar: 4 / 5 },
+    feed11: { label: 'Feed 1:1', ar: 1 }, single: { label: 'Card 1200×627', ar: 1200 / 627 },
+    square: { label: 'Square', ar: 1 }, doc: { label: 'Document', ar: 1 }
+  };
+  var PV_CODES = { ig: 'instagram', fb: 'facebook', li: 'linkedin' };
+  var PV_CUT = { instagram: 125, facebook: 250, linkedin: 210 };
+  var PV_PUB = ['pub', 'published', 'posted', 'live'];
+  var PV_LOCKED = 'Posted. Its words can’t change here.';
+  var PV_NOTE = 'Not saved: ';
+  var PV_SCHEDULED = 'Saving changes the draft, not the post already scheduled. It keeps its old words until it is scheduled again.';
+  var PV_TIMEOUT = 20000;
+  var pv = { box: null, open: false, key: null, seq: 0, cards: [], stages: [], src: null, data: null,
+    post: null, surf: null, media: 0, chain: null, conflict: false, closing: null, scrub: false, made: {} };
+
+  function pvText(v, max) {
+    return typeof v === 'string' ? v.slice(0, max) : '';
+  }
+
+  /* The board's card list and stage ladder (section 12), every field type checked and cut to size.
+     A card that breaks the key or the date is dropped. */
+  function cleanCards(list) {
+    var out = [], seen = {};
+    if (!Array.isArray(list)) return out;
+    list.slice(0, 1000).forEach(function (c) {
+      if (!c || typeof c !== 'object' || typeof c.key !== 'string' || !CARD_KEY.test(c.key) || seen[c.key]) return;
+      if (typeof c.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(c.date)) return;
+      seen[c.key] = true;
+      var links = [];
+      (Array.isArray(c.links) ? c.links : []).slice(0, 4).forEach(function (l) {
+        if (l && typeof l.url === 'string' && l.url.length <= 200 && /^https:\/\/[^\s]+$/.test(l.url)) {
+          links.push({ label: pvText(l.label, 200), url: l.url });
+        }
+      });
+      out.push({ key: c.key, n: typeof c.n === 'number' && isFinite(c.n) ? Math.floor(c.n) : null, date: c.date,
+        time: pvText(c.time, 20), ch: pvText(c.ch, 8), chName: pvText(c.chName, 40), format: pvText(c.format, 80),
+        topic: pvText(c.topic, 300), stage: pvText(c.stage, 20), result: pvText(c.result, 200),
+        warn: pvText(c.warn, 200), links: links });
+    });
+    return out;
+  }
+
+  function cleanStages(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).slice(0, 12).forEach(function (s) {
+      if (!s || typeof s.name !== 'string' || !s.name) return;
+      out.push({ name: s.name.slice(0, 20), color: typeof s.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.color) ? s.color : null });
+    });
+    return out;
+  }
+
+  function pvCard(key) {
+    for (var i = 0; i < pv.cards.length; i++) if (pv.cards[i].key === key) return pv.cards[i];
+    return null;
+  }
+
+  function pvStage(card) {
+    if (!card || !card.stage) return null;
+    var low = card.stage.toLowerCase();
+    for (var i = 0; i < pv.stages.length; i++) if (pv.stages[i].name.toLowerCase() === low) return pv.stages[i];
+    return { name: card.stage, color: null };
+  }
+
+  function pvIsPub(card) {
+    return !!(card && PV_PUB.indexOf(String(card.stage || '').toLowerCase()) >= 0);
+  }
+
+  /* The Marketing tab's own page: a page from the business folder (marketing|own) or a `show: own`
+     entry's page (own|<entry>|marketing). Never a sample, a shared page or another add-on. */
+  function pvFrameOk() {
+    if (!state.framePage || typeof state.frameKey !== 'string') return false;
+    return state.frameKey === 'marketing|own' || /^own\|[0-9a-f]{12}\|marketing$/.test(state.frameKey);
+  }
+
+  function pvSourceOk(f, src) {
+    if (!src) return false;
+    if (src === f.contentWindow) return true;
+    try { return src.parent === f.contentWindow; } catch (e) { return false; }  /* one level only */
+  }
+
+  function previewMessage(f, e) {
+    var d = e.data;
+    if (e.origin !== 'null' || d.v !== 1 || !pvFrameOk() || !pvSourceOk(f, e.source)) return;
+    if (d.ready === true) {
+      pv.cards = cleanCards(d.cards);
+      pv.stages = cleanStages(d.stages);
+      pv.src = e.source;
+      if (pv.open) pvDraw();
+      return;
+    }
+    if (typeof d.open !== 'string' || !CARD_KEY.test(d.open) || !personActed()) return;
+    pv.src = e.source;
+    try { e.source.postMessage({ type: 'merlin-preview', v: 1, ack: d.open, ok: true }, '*'); } catch (x) { /* gone */ }
+    pvOpen(d.open, true);
+  }
+
+  function pvTell(msg) {
+    if (!pv.src) return;
+    msg.type = 'merlin-preview';
+    msg.v = 1;
+    try { pv.src.postMessage(msg, '*'); } catch (e) { /* the board is gone */ }
+  }
+
+  function pvSetHash(h) {
+    if (location.hash === h) return;
+    try { if (history.replaceState) history.replaceState(null, '', h); } catch (e) { /* no history here */ }
+  }
+
+  function pvHere() {
+    return location.pathname.replace(/[^/]*$/, '');
+  }
+
+  function pvMediaUrl(key, m) {
+    if (!m || typeof m.url !== 'string') return null;
+    var want = pvHere() + 'post/' + key + '/media/';
+    if (m.url.indexOf(want) !== 0 || !/^[a-z0-9-]+\/[0-9]{1,3}$/.test(m.url.slice(want.length))) return null;
+    return m.url;
+  }
+
+  function pvBtn(cls, label, text) {
+    var b = el('button', cls, text);
+    b.type = 'button';
+    if (label) { b.setAttribute('aria-label', label); b.title = label; }
+    return b;
+  }
+
+  /* Built once, on the first open, outside main so it sits over the menus too. */
+  function pvBuild() {
+    if (pv.box) return pv.box;
+    var box = el('div', 'pv');
+    box.id = 'pv';
+    box.hidden = true;
+    var scrim = el('div', 'pv-scrim');
+    scrim.id = 'pvScrim';
+    var win = el('div', 'pv-win');
+    win.id = 'pvWin';
+    win.setAttribute('role', 'dialog');
+    win.setAttribute('aria-modal', 'true');
+    win.setAttribute('aria-labelledby', 'pvTitle');
+
+    var top = el('div', 'pv-top');
+    var head = el('div', 'pv-head');
+    var kick = el('div', 'pv-kick');
+    kick.id = 'pvKick';
+    var title = el('div', 'pv-title');
+    title.id = 'pvTitle';
+    add(head, kick, title);
+    var tag = el('span', 'pv-tag');
+    tag.id = 'pvTag';
+    var chan = el('span', 'pv-seg');
+    chan.id = 'pvChan';
+    chan.setAttribute('role', 'group');
+    chan.setAttribute('aria-label', 'Channel');
+    var surf = el('span', 'pv-seg');
+    surf.id = 'pvSurf';
+    surf.setAttribute('role', 'group');
+    surf.setAttribute('aria-label', 'How it shows');
+    var prev = pvBtn('pv-ic', 'Previous post on the calendar', '‹');
+    prev.id = 'pvPrev';
+    var next = pvBtn('pv-ic', 'Next post on the calendar', '›');
+    next.id = 'pvNext';
+    var close = pvBtn('pv-ic', 'Close', '✕');
+    close.id = 'pvClose';
+    add(top, head, tag, el('span', 'pv-sp'), chan, surf, prev, next, close);
+
+    var body = el('div', 'pv-body');
+    var left = el('div', 'pv-left');
+    var stage = el('div', 'pv-stage');
+    stage.id = 'pvStage';
+    var shot = el('div', 'pv-shot');
+    shot.id = 'pvShot';
+    stage.appendChild(shot);
+    var bar = el('div', 'pv-bar');
+    bar.id = 'pvBar';
+    var track = el('div', 'pv-track');
+    track.id = 'pvTrack';
+    track.setAttribute('role', 'slider');
+    track.setAttribute('aria-label', 'Where in the video');
+    track.tabIndex = 0;
+    var fill = el('div', 'pv-fill');
+    fill.id = 'pvFill';
+    var knob = el('div', 'pv-knob');
+    knob.id = 'pvKnob';
+    add(track, fill, knob);
+    var row = el('div', 'pv-barrow');
+    var time = el('span', 'pv-time', '0:00 / 0:00');
+    time.id = 'pvTime';
+    var btns = el('span', 'pv-btns');
+    var mprev = pvBtn('pv-txt', 'Previous picture', '‹');
+    mprev.id = 'pvMPrev';
+    var mcount = el('span', 'pv-mcount');
+    mcount.id = 'pvMCount';
+    var mnext = pvBtn('pv-txt', 'Next picture', '›');
+    mnext.id = 'pvMNext';
+    var play = pvBtn('pv-txt', null, '▶ Play');
+    play.id = 'pvPlay';
+    var sound = pvBtn('pv-txt', null, 'Sound off');
+    sound.id = 'pvSound';
+    add(btns, mprev, mcount, mnext, play, sound);
+    add(row, time, btns);
+    add(bar, track, row);
+    add(left, stage, bar);
+
+    var words = el('div', 'pv-words');
+    var wl = el('label', 'pv-kick');
+    wl.id = 'pvWordsLab';
+    wl.setAttribute('for', 'pvText');
+    var ta = el('textarea', 'pv-text');
+    ta.id = 'pvText';
+    ta.setAttribute('spellcheck', 'true');
+    var lock = el('div', 'pv-lock');
+    lock.id = 'pvLock';
+    var foot = el('div', 'pv-foot');
+    var saved = el('span', 'pv-saved');
+    saved.id = 'pvSaved';
+    saved.setAttribute('role', 'status');
+    var count = el('span', 'pv-count');
+    count.id = 'pvCount';
+    var cut = el('span', 'pv-cut');
+    cut.id = 'pvCut';
+    add(foot, saved, count, cut);
+    var sched = el('div', 'pv-sched');
+    sched.id = 'pvSched';
+    var place = el('div', 'pv-place');
+    place.id = 'pvPlace';
+    add(words, wl, ta, lock, foot, sched, place);
+    add(body, left, words);
+
+    var hint = el('div', 'pv-hint', 'Changes save when you click outside the words. ‹ › move to the next post on the calendar. Esc closes.');
+    add(win, top, body, hint);
+    add(box, scrim, win);
+    document.body.appendChild(box);
+    pv.box = box;
+
+    scrim.addEventListener('click', function () { pvClose(); });
+    close.addEventListener('click', function () { pvClose(); });
+    prev.addEventListener('click', function () { pvStep(-1); });
+    next.addEventListener('click', function () { pvStep(1); });
+    chan.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.card && b.dataset.card !== pv.key) { pvGo(b.dataset.card); return; }
+      if (b.dataset.post) pvFlush().then(function (ok) { if (ok !== false) pvPickPost(b.dataset.post); });
+    });
+    surf.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (b && b.dataset.v && b.dataset.v !== pv.surf) { pv.surf = b.dataset.v; pvDrawShot(); pvDrawSegs(); }
+    });
+    ta.addEventListener('blur', function () { pvFlush(); });
+    ta.addEventListener('input', pvCount);
+    ta.addEventListener('mousedown', pvUnconflict);
+    ta.addEventListener('keydown', pvUnconflict);
+    mprev.addEventListener('click', function () { pvMedia(-1); });
+    mnext.addEventListener('click', function () { pvMedia(1); });
+    play.addEventListener('click', pvPlay);
+    sound.addEventListener('click', pvSound);
+    pvScrubWire(track);
+    win.addEventListener('keydown', pvKeys);
+    return box;
+  }
+
+  function pvKeys(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pvClose(); return; }
+    if (e.key !== 'Tab') return;
+    var list = $$('#pvWin button, #pvWin textarea, #pvWin [tabindex]').filter(function (n) {
+      return !n.disabled && !n.hidden && n.offsetParent !== null;
+    });
+    if (!list.length) return;
+    var first = list[0], last = list[list.length - 1], at = document.activeElement;
+    if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+  }
+
+  /* Open the window on one card. FROM_CLICK: the board asked; the address follows by replaceState. */
+  function pvOpen(key, fromClick) {
+    if (!CARD_KEY.test(key)) return;
+    var box = pvBuild();
+    if (pv.open && pv.key !== key) pvFlush();
+    closePop();  /* one overlay at a time */
+    if (!pv.open) {
+      var a = document.activeElement;
+      pv.opener = a && a !== document.body ? a : null;
+    }
+    pv.open = true;
+    pv.key = key;
+    pv.seq++;
+    pv.data = null;
+    pv.post = null;
+    pv.conflict = false;
+    pv.media = 0;
+    pv.surf = null;
+    if (fromClick) pvSetHash('#marketing/post/' + key);
+    clearTimeout(pv.closing);
+    box.hidden = false;
+    box.classList.remove('off');
+    setTimeout(function () { if (pv.open && pv.box) pv.box.classList.add('on'); }, 10);
+    setTimeout(function () { if (pv.open) pvFit(); }, 220);  /* again once the window has its size */
+    pvDraw();
+    var c = $('#pvClose');
+    if (c && c.focus) c.focus();
+    pvLoad(key, pv.seq);
+  }
+
+  function pvLoad(key, seq, keepText) {
+    var url = pvHere() + 'post/' + key + '.json';
+    return fetchFor(url, PV_TIMEOUT, function (r) { return r.ok && r.status === 200 ? r.json() : null; })
+      .then(function (doc) { return doc; }, function () { return null; })
+      .then(function (doc) {
+        if (!pv.open || pv.seq !== seq || pv.key !== key) return;
+        var posts = doc && doc.card === key && Array.isArray(doc.posts) ? doc.posts.filter(function (p) {
+          return p && typeof p.id === 'string' && PV_PLATS[p.plat];
+        }) : null;
+        pv.data = { failed: !posts, posts: posts || [] };
+        var keepId = pv.post && pv.post.id;
+        pv.post = null;
+        pv.data.posts.forEach(function (p) {
+          p.sent = typeof p.text === 'string' ? p.text : '';
+          if (p.id === keepId) pv.post = p;
+        });
+        if (!pv.post) pv.post = pv.data.posts[0] || null;
+        if (!keepText) pv.surf = null;  /* the post's own surface first */
+        pvDraw(keepText);
+      });
+  }
+
+  function pvPickPost(id) {
+    if (!pv.data) return;
+    pv.data.posts.forEach(function (p) { if (p.id === id) pv.post = p; });
+    pv.surf = null;
+    pv.media = 0;
+    pv.conflict = false;
+    pvDraw();
+  }
+
+  function pvGo(key) {
+    /* a save that failed keeps the window on this card, with its words and the reason */
+    pvFlush().then(function (ok) { if (pv.open && ok !== false) pvOpen(key, true); });
+  }
+
+  function pvStep(d) {
+    var i = -1;
+    for (var j = 0; j < pv.cards.length; j++) if (pv.cards[j].key === pv.key) i = j;
+    var t = pv.cards[i + d];
+    if (i >= 0 && t) pvGo(t.key);
+  }
+
+  function pvClose(quiet) {
+    if (!pv.open) return Promise.resolve();
+    var key = pv.key;
+    var done = pvFlush();
+    pv.open = false;
+    pv.seq++;
+    var v = $('#pvVideo');
+    if (v && v.pause) { try { v.pause(); } catch (e) { /* gone */ } }
+    var box = pv.box;
+    box.classList.remove('on');
+    box.classList.add('off');
+    clearTimeout(pv.closing);
+    pv.closing = setTimeout(function () { if (!pv.open) { box.hidden = true; box.classList.remove('off'); } }, 130);
+    try { window.MERLIN_PREVIEW_READY = null; } catch (e) { /* read only */ }
+    if (quiet) return done;
+    pvSetHash('#marketing');
+    var f = $('#framewrap iframe');
+    var back = pv.opener && pv.opener.focus ? pv.opener : f;
+    if (back && back.focus) { try { back.focus(); } catch (e) { /* gone */ } }
+    pvTell({ closed: key });
+    return done;
+  }
+
+  /* ---------- drawing */
+
+  function pvDraw(keepText) {
+    if (!pv.box) return;
+    var card = pvCard(pv.key);
+    var plat = pv.post ? pv.post.plat : card ? PV_CODES[card.ch] : PV_CODES[pv.key.split('-')[3]];
+    var d = ymd(pv.key);
+    var when = d ? DAYS[d.getDay()].slice(0, 3) + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() : pv.key;
+    if (card && card.time) when += ' · ' + card.time;
+    var kick = ['Calendar'];
+    if (card && card.n != null) kick.push('#' + card.n);
+    if (!pv.post) kick.push(card && card.chName ? card.chName : plat ? PV_PLATS[plat].label : '');
+    if (card && card.topic) kick.push(card.topic);
+    $('#pvKick').textContent = kick.filter(Boolean).join(' · ');
+    $('#pvTitle').textContent = when;
+    var st = pvStage(card);
+    var tag = $('#pvTag');
+    tag.textContent = st ? st.name : 'Stage unknown';
+    tag.classList.toggle('none', !st || !st.color);
+    if (tag.style.setProperty) tag.style.setProperty('--stage', st && st.color ? st.color : '#9aa9c3');
+    var i = pv.cards.indexOf(card);
+    $('#pvPrev').disabled = !card || i <= 0;
+    $('#pvNext').disabled = !card || i < 0 || i >= pv.cards.length - 1;
+    if (!pv.surf) {
+      var own = pv.post && PV_SURFS[pv.post.surf] ? pv.post.surf : null;
+      pv.surf = own || (plat ? PV_PLATS[plat].surfs[0] : 'feed45');
+    }
+    pvDrawSegs();
+    pvDrawShot();
+    pvDrawWords(card, plat, keepText);
+    pvReady();
+  }
+
+  function pvLabel(card, plat) {
+    var name = card && card.chName ? card.chName : plat ? PV_PLATS[plat].label : 'Post';
+    return name + (card && card.n != null ? ' #' + card.n : '');
+  }
+
+  function pvDrawSegs() {
+    var card = pvCard(pv.key);
+    var chan = $('#pvChan');
+    chan.textContent = '';
+    var posts = pv.data ? pv.data.posts : [];
+    if (posts.length) {
+      posts.forEach(function (p) {
+        var b = pvBtn(null, null, PV_PLATS[p.plat].label + (card && card.n != null ? ' #' + card.n : ''));
+        b.dataset.post = p.id;
+        b.setAttribute('aria-pressed', p === pv.post ? 'true' : 'false');
+        chan.appendChild(b);
+      });
+    } else {
+      var only = pvBtn(null, null, pvLabel(card, pv.post ? pv.post.plat : card ? PV_CODES[card.ch] : null));
+      only.dataset.card = pv.key;
+      only.setAttribute('aria-pressed', 'true');
+      chan.appendChild(only);
+    }
+    if (card && card.topic) {
+      pv.cards.forEach(function (o) {
+        if (o.key === card.key || o.date !== card.date || o.topic !== card.topic) return;
+        var b = pvBtn(null, null, pvLabel(o, PV_CODES[o.ch]));
+        b.dataset.card = o.key;
+        b.setAttribute('aria-pressed', 'false');
+        chan.appendChild(b);
+      });
+    }
+    var plat = pv.post ? pv.post.plat : card ? PV_CODES[card.ch] : null;
+    var surf = $('#pvSurf');
+    surf.textContent = '';
+    var list = plat ? PV_PLATS[plat].surfs.slice() : [pv.surf];
+    if (list.indexOf(pv.surf) < 0) list.unshift(pv.surf);
+    list.forEach(function (s) {
+      if (!PV_SURFS[s]) return;
+      var b = pvBtn(null, null, PV_SURFS[s].label);
+      b.dataset.v = s;
+      b.setAttribute('aria-pressed', s === pv.surf ? 'true' : 'false');
+      surf.appendChild(b);
+    });
+  }
+
+  function pvFit() {
+    var stage = $('#pvStage'), shot = $('#pvShot');
+    if (!stage || !shot || !stage.getBoundingClientRect) return;
+    var r = stage.getBoundingClientRect();
+    var ar = (PV_SURFS[pv.surf] || PV_SURFS.feed45).ar;
+    var w = r.width, h = r.height;
+    if (!(w > 0) || !(h > 0)) return;
+    if (w / h > ar) w = h * ar; else h = w / ar;
+    shot.style.width = Math.floor(w) + 'px';
+    shot.style.height = Math.floor(h) + 'px';
+    var bar = $('#pvBar');
+    if (bar) bar.style.width = Math.max(260, Math.floor(w)) + 'px';
+  }
+
+  function pvShotNote(shot, head, line) {
+    var n = el('div', 'pv-empty');
+    add(n, el('b', null, head), line ? el('span', null, line) : null);
+    shot.appendChild(n);
+  }
+
+  function pvDrawShot() {
+    var shot = $('#pvShot');
+    var old = $('#pvVideo');
+    if (old && old.pause) { try { old.pause(); } catch (e) { /* gone */ } }
+    shot.textContent = '';
+    var s = PV_SURFS[pv.surf] || PV_SURFS.feed45;
+    shot.className = 'pv-shot' + (s.reel ? ' reel' : '') + (s.ar > 1 ? ' wide' : '');
+    var card = pvCard(pv.key);
+    var post = pv.post;
+    var media = post && Array.isArray(post.media) ? post.media : [];
+    if (pv.media >= media.length) pv.media = 0;
+    var m = media[pv.media];
+    var url = m ? pvMediaUrl(pv.key, m) : null;
+    $('#pvBar').hidden = true;
+    if (!pv.data) {
+      pvShotNote(shot, 'Opening the post…', null);
+    } else if (!post && pvIsPub(card)) {
+      pvShotNote(shot, 'Posted. No copy of its picture or words is on this computer.', card.result ? 'How it did: ' + card.result : null);
+    } else if (!url) {
+      var plat = post ? PV_PLATS[post.plat].label : card ? (card.chName || 'this channel') : 'this channel';
+      pvShotNote(shot, pv.data.failed ? 'This post could not be read.' : 'No picture or video yet',
+        pv.data.failed ? 'Ask Claude to open your Merlin home again.' : 'When this slot gets its picture or video, it shows here, the way ' + plat + ' will show it.');
+    } else if (m.video) {
+      var v = el('video', 'pv-media');
+      v.id = 'pvVideo';
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.setAttribute('playsinline', '');
+      v.preload = 'auto';
+      v.src = url;
+      shot.appendChild(v);
+      $('#pvBar').hidden = false;
+      pvVideoWire(v);
+    } else {
+      var img = el('img', 'pv-media');
+      img.alt = m.name ? String(m.name) : '';
+      img.src = url;
+      shot.appendChild(img);
+    }
+    if (s.reel && post) {
+      var ov = el('div', 'pv-ov');
+      var cap = el('div', 'pv-cap');
+      cap.id = 'pvCap';
+      add(ov, el('span', 'pv-ovt', post.plat === 'facebook' ? 'Reels' : 'Reels'), cap);
+      shot.appendChild(ov);
+    }
+    if (media.length > 1) $('#pvBar').hidden = false;
+    $('#pvMPrev').hidden = $('#pvMNext').hidden = $('#pvMCount').hidden = media.length < 2;
+    $('#pvMCount').textContent = media.length > 1 ? (pv.media + 1) + ' of ' + media.length : '';
+    var isVid = !!(m && m.video && url);
+    $('#pvTrack').hidden = $('#pvTime').hidden = $('#pvPlay').hidden = $('#pvSound').hidden = !isVid;
+    pvCap();
+    pvFit();
+  }
+
+  function pvMedia(d) {
+    var media = pv.post && pv.post.media ? pv.post.media : [];
+    if (media.length < 2) return;
+    pv.media = (pv.media + d + media.length) % media.length;
+    pvDrawShot();
+  }
+
+  function pvCap() {
+    var cap = $('#pvCap');
+    if (!cap) return;
+    var ta = $('#pvText');
+    var chars = Array.from(ta ? ta.value || '' : '');
+    var lim = PV_CUT[pv.post ? pv.post.plat : 'instagram'] || 125;
+    cap.textContent = chars.slice(0, lim).join('').replace(/\s+/g, ' ');
+    if (chars.length > lim) cap.appendChild(el('i', null, '… more'));
+  }
+
+  function pvLock(text) {
+    var ta = $('#pvText');
+    ta.readOnly = !!text;
+    if (text) ta.setAttribute('readonly', ''); else ta.removeAttribute('readonly');
+    $('#pvLock').textContent = text || '';
+    $('#pvLock').hidden = !text;
+  }
+
+  function pvSaved(text, bad) {
+    var s = $('#pvSaved');
+    s.textContent = text || '';
+    s.classList.toggle('bad', !!bad);
+  }
+
+  function pvDrawWords(card, plat, keepText) {
+    var ta = $('#pvText');
+    var post = pv.post;
+    var info = plat ? PV_PLATS[plat] : null;
+    var pub = pvIsPub(card);
+    var known = !!card;
+    var reason = null;
+    if (!keepText) ta.value = post && typeof post.text === 'string' ? post.text : '';
+    pvSaved('');
+    $('#pvSched').hidden = true;
+    $('#pvPlace').textContent = '';
+    ta.placeholder = '';
+    if (!pv.data) {
+      $('#pvWordsLab').textContent = info ? info.caption : 'Words';
+      reason = 'Opening…';
+      pvLock(reason);
+      $('#pvLock').hidden = true;
+    } else if (post) {
+      $('#pvWordsLab').textContent = (info ? info.caption : 'Words') + (pub ? '' : ' · click to edit');
+      if (pub) reason = PV_LOCKED;
+      else if (post.editable !== true) reason = typeof post.editable === 'string' ? post.editable : 'These words can’t change here.';
+      else if (!known) reason = 'Waiting for the calendar before the words can change.';
+      else if (!ACTIONS.post_words) reason = 'Saving is not set up. Ask Claude to open your Merlin home again.';
+      pvLock(reason);
+      if (post.problem) pvSaved(post.problem, true);
+      if (post.wordsFile) $('#pvPlace').textContent = (post.wordsPlace ? post.wordsPlace + '/' : '') + post.wordsFile;
+      if (!reason && card && String(card.stage).toLowerCase() === 'scheduled') {
+        $('#pvSched').textContent = PV_SCHEDULED;
+        $('#pvSched').hidden = false;
+      }
+    } else if (pub) {
+      $('#pvWordsLab').textContent = (info ? info.caption : 'Words') + ' · posted';
+      pvLock(PV_LOCKED);
+      if (card.warn) pvSaved(card.warn, true);
+      if (card.links.length) $('#pvPlace').textContent = card.links.map(function (l) { return l.url; }).join('  ');
+    } else {
+      /* the empty viewer: typed words start a draft for this slot when the box loses focus */
+      $('#pvWordsLab').textContent = (info ? info.caption : 'Post') + ' · empty slot';
+      if (pv.data.failed) reason = 'This post could not be read.';
+      else if (!known) reason = 'Waiting for the calendar before a draft can start.';
+      else if (!info) reason = 'Ask Claude to start this post.';
+      else if (!ACTIONS.post_create) reason = 'Ask Claude to start this post.';
+      ta.placeholder = reason ? '' : 'No words yet. Start writing here, or ask Claude to draft this slot. What you type is saved to a new draft for this slot when you click away.';
+      pvLock(reason);
+      if (!reason) $('#pvPlace').textContent = 'Will save to outputs/post-previewer/drafts/' + pv.key + '-' + plat + '.txt';
+    }
+    $('#pvCut').textContent = info ? info.cut : '';
+    pvCount();
+  }
+
+  function pvCount() {
+    var ta = $('#pvText');
+    var n = Array.from(ta.value || '').length;
+    $('#pvCount').textContent = n + (n === 1 ? ' character' : ' characters');
+    pvCap();
+  }
+
+  function pvReady() {
+    var posts = pv.data ? pv.data.posts.map(function (p) {
+      return { id: p.id, chars: Array.from(typeof p.text === 'string' ? p.text : '').length, media: (p.media || []).length };
+    }) : null;
+    try {
+      window.MERLIN_PREVIEW_READY = pv.data ? { card: pv.key, posts: posts } : null;
+    } catch (e) { /* read only */ }
+  }
+
+  /* ---------- saving: on blur, never by a button */
+
+  function pvWords() {
+    return String($('#pvText').value || '').replace(/\r\n?/g, '\n').trim();
+  }
+
+  /* Every move away (close, Esc, previous, next, a switch) waits on this. It takes what the box
+     holds now, at once, so a window that moves on cannot change what is saved, and queues it
+     behind any save still running. A queued save checks again before it sends, so the same words
+     are never sent twice. */
+  function pvFlush() {
+    var job = pvJob();
+    var run = function () { return job ? pvSave(job) : null; };
+    pv.chain = (pv.chain || Promise.resolve()).then(run, run);
+    return pv.chain;
+  }
+
+  function pvJob() {
+    if (!pv.box || !pv.open || !pv.data || $('#pvText').readOnly) return null;
+    return { key: pv.key, seq: pv.seq, post: pv.post, card: pvCard(pv.key), words: pvWords() };
+  }
+
+  function pvPost(name, params, words) {
+    var address = ACTIONS[name];
+    if (!address) return Promise.resolve({ status: 0, doc: null });
+    var url;
+    try { url = withParams(address, params); } catch (e) { return Promise.resolve({ status: 0, doc: null }); }
+    return fetch(url, { method: 'POST', cache: 'no-store', credentials: 'same-origin', redirect: 'error',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: words })
+      .then(function (r) {
+        return (r.json ? r.json() : Promise.resolve(null)).then(function (doc) { return { status: r.status, doc: doc }; },
+          function () { return { status: r.status, doc: null }; });
+      }, function () { return { status: 0, doc: null }; });
+  }
+
+  function pvSave(job) {
+    var key = job.key, seq = job.seq, post = job.post, card = job.card, words = job.words;
+    if (post) {
+      if (words === String(post.sent == null ? '\u0000' : post.sent).trim()) return null;
+      if (!words) {
+        if (pv.post === post) pvSaved(PV_NOTE + 'words can’t be empty here. Your words stay here.', true);
+        return null;
+      }
+      post.sent = words;
+      if (pv.post === post) pvSaved('Saving…');
+      return pvPost('post_words', { card: key, post: post.id, base: post.base }, words).then(function (r) {
+        var here = pv.open && pv.post === post;
+        if (r.status === 200 && r.doc && r.doc.ok) {
+          post.text = words;
+          post.base = r.doc.base;
+          if (here) {
+            pvSaved('✓ Saved ' + r.doc.savedAt + ' · ' + (r.doc.wordsFile || post.wordsFile || ''));
+            pvReady();
+          }
+          return true;
+        } else if (r.status === 409 && r.doc && typeof r.doc.current === 'string') {
+          post.text = post.sent = r.doc.current;
+          post.base = r.doc.base;
+          if (!here) pvLost(card, 'it changed in the file since you opened it.');
+          if (here) {
+            $('#pvText').value = r.doc.current;
+            pv.conflict = true;
+            pvLock('Changed in the file since you opened it. These are the file’s words now; yours were not saved. Click here to edit them.');
+            pvSaved('');
+            pvCount();
+          }
+          return false;
+        }
+        post.sent = null;  /* not saved: the next blur tries again */
+        var why = (r.doc && r.doc.reason) || 'the home did not answer.';
+        if (here) pvSaved(PV_NOTE + why + ' Your words stay here.', true);
+        else pvLost(card, why);
+        return false;
+      });
+    }
+    /* the empty viewer: the first words start a draft, once */
+    if (!words || !card || pvIsPub(card) || pv.made[key]) return null;
+    var plat = PV_CODES[card.ch];
+    if (!plat) return null;
+    pv.made[key] = true;
+    if (pv.key === key) pvSaved('Saving…');
+    var when = (card.date + ' ' + (card.time || '')).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+    return pvPost('post_create', { card: key, plat: plat, when: when }, words).then(function (r) {
+      var here = pv.open && pv.seq === seq && pv.key === key;
+      if (r.status === 200 && r.doc && r.doc.ok) {
+        if (!here) return true;
+        var note = '✓ Saved ' + r.doc.savedAt + ' · ' + (r.doc.wordsFile || '');
+        pvSaved(note);
+        return pvLoad(key, seq, true).then(function () { if (pv.key === key) pvSaved(note); return true; });
+      }
+      pv.made[key] = false;
+      var why = (r.doc && r.doc.reason) || 'the home did not answer.';
+      if (here) pvSaved(PV_NOTE + why + ' Your words stay here.', true);
+      else pvLost(card, why);
+      return false;
+    });
+  }
+
+  /* A save that failed after the window closed: say so, naming the card, since its words are
+     no longer on screen. */
+  function pvLost(card, why) {
+    toast('Not saved' + (card && card.n != null ? ' (#' + card.n + ')' : '') + ': ' + why + ' Open the post again to retry.');
+  }
+
+  function pvUnconflict() {
+    if (!pv.conflict) return;
+    pv.conflict = false;
+    pvLock(null);
+  }
+
+  /* ---------- the video bar: a click or a drag anywhere on it jumps there */
+
+  function pvClock(t) {
+    t = isFinite(t) && t > 0 ? Math.floor(t) : 0;
+    return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2);
+  }
+
+  function pvShowTime(v) {
+    var d = v.duration, t = v.currentTime;
+    var p = isFinite(d) && d > 0 ? Math.min(1, Math.max(0, t / d)) : 0;
+    $('#pvFill').style.width = (p * 100) + '%';
+    $('#pvKnob').style.left = (p * 100) + '%';
+    $('#pvTime').textContent = pvClock(t) + ' / ' + pvClock(d);
+    $('#pvTrack').setAttribute('aria-valuenow', String(Math.round(t)));
+    $('#pvPlay').textContent = v.paused ? '▶ Play' : '❚❚ Pause';
+    $('#pvSound').textContent = v.muted ? 'Sound off' : 'Sound on';
+  }
+
+  function pvVideoWire(v) {
+    ['timeupdate', 'loadedmetadata', 'durationchange', 'play', 'pause', 'seeked', 'volumechange'].forEach(function (t) {
+      v.addEventListener(t, function () { if (!pv.scrub || t !== 'timeupdate') pvShowTime(v); });
+    });
+    var go = v.play && v.play();
+    if (go && go.catch) go.catch(function () { /* stays paused until Play */ });
+  }
+
+  function pvSeekTo(clientX) {
+    var v = $('#pvVideo'), tr = $('#pvTrack');
+    if (!v || !tr || !(v.duration > 0)) return;
+    var r = tr.getBoundingClientRect();
+    if (!(r.width > 0)) return;
+    var p = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    v.currentTime = p * v.duration;
+    $('#pvFill').style.width = (p * 100) + '%';
+    $('#pvKnob').style.left = (p * 100) + '%';
+    $('#pvTime').textContent = pvClock(p * v.duration) + ' / ' + pvClock(v.duration);
+  }
+
+  function pvScrubWire(tr) {
+    tr.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      pv.scrub = true;
+      try { tr.setPointerCapture(e.pointerId); } catch (x) { /* fine without */ }
+      pvSeekTo(e.clientX);
+    });
+    tr.addEventListener('pointermove', function (e) { if (pv.scrub) pvSeekTo(e.clientX); });
+    var end = function (e) {
+      if (!pv.scrub) return;
+      pv.scrub = false;
+      if (e && e.clientX !== undefined && e.type === 'pointerup') pvSeekTo(e.clientX);
+    };
+    tr.addEventListener('pointerup', end);
+    tr.addEventListener('pointercancel', end);
+    tr.addEventListener('keydown', function (e) {
+      var v = $('#pvVideo');
+      if (!v || !(v.duration > 0)) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
+      }
+    });
+  }
+
+  function pvPlay() {
+    var v = $('#pvVideo');
+    if (!v) return;
+    if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } else v.pause();
+  }
+
+  function pvSound() {
+    var v = $('#pvVideo');
+    if (!v) return;
+    v.muted = !v.muted;
+    pvShowTime(v);
+  }
+
   /* ---------------------------------------------------------------- router */
+
+  function pageOnCalendar(a) {
+    var c = {};
+    Object.keys(a).forEach(function (k) { c[k] = a[k]; });
+    c.page = String(a.page).split('#')[0] + '#calendar';
+    return c;
+  }
 
   function showView(id) {
     $$('.view').forEach(function (s) { s.classList.toggle('on', s.id === 'v-' + id); });
@@ -1470,6 +2341,10 @@
       sh = findShared(parts[1], mid);
     }
     if (!a && !sh && ['projects', 'project', 'settings'].indexOf(v) < 0) v = 'projects';
+    /* #marketing/post/<card key>: the post window over the Marketing page (section 12) */
+    var postKey = a && a.id === 'marketing' && a.page && parts[1] === 'post' && parts.length === 3 &&
+      CARD_KEY.test(parts[2]) ? parts[2] : null;
+    if (!postKey && pv.open) pvClose(true);
     closePop();
     drawSharedBar(null);
 
@@ -1485,8 +2360,12 @@
       drawBanner(a, false);
       /* A page from a `show: own` entry is keyed by its entry, so the home can carry that
          entry's photos to it (section 9); a page from the business folder has none. */
-      openFrame(a.entry ? 'own|' + a.entry + '|' + a.id : a.id + '|own', a, false, null, true);
+      var fkey = a.entry ? 'own|' + a.entry + '|' + a.id : a.id + '|own';
+      var keep = postKey && state.frameKey === fkey && state.framePage && $('#framewrap iframe');
+      /* with a post asked for, the page opens on its calendar (#calendar), unless it is open */
+      if (!keep) openFrame(fkey, postKey ? pageOnCalendar(a) : a, false, null, true);
       light(a.id);
+      if (postKey) { pvOpen(postKey, false); return; }
     } else if (a) {
       var pre = showsSample(a);
       if (cp && !pre) {
@@ -1631,7 +2510,12 @@
 
     var sb = $('#sharedBtn');
     if (sb) sb.addEventListener('click', function (e) { e.stopPropagation(); togglePop(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePop(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      closePop();
+      if (pv.open) pvClose();
+    });
+    window.addEventListener('resize', function () { if (pv.open) pvFit(); });
 
     document.addEventListener('click', function (e) {
       var fa = e.target.closest('[data-fieldapp]');

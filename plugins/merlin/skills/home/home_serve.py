@@ -57,6 +57,24 @@ What it answers, and nothing else:
                              Refused unless the browser says the request comes from this very
                              origin (a page on another local port included), and when it says it
                              is loading anything but a fetch or an image. Read only
+  /h/<id>/post/<card key>.json
+                             the post previewer's posts for one Marketing calendar card: the
+                             records merlin-marketing's previewer.py wrote in
+                             <project>/outputs/post-previewer/posts/ of the business folder's own
+                             projects whose "card" is that key (home_posts.py). Per post its
+                             words, read from a .txt or .md file inside the business folder, and
+                             its pictures and videos by route address. Never an absolute path.
+                             No key. Refused like the media route below when the browser says the
+                             request comes from another origin or is anything but a fetch. Read
+                             only
+  /h/<id>/post/<card key>/media/<post id>/<n>
+                             one picture or video (.jpg .jpeg .png .webp .mp4 .m4v .mov .webm) a
+                             matching record names, inside the business folder, never a hidden
+                             file, never a link in its last part, opened once without following
+                             a link and checked to be the file just checked. Answers one byte
+                             range (206, or 416 when it cannot be met), so a video can jump to any
+                             time. Refused unless the request comes from this very origin and is
+                             a fetch, an image, a video or a sound. Read only
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -78,7 +96,50 @@ What it answers, and nothing else:
                              pane drops claude:// links a page opens itself, so the page asks the
                              server. The folder is found the same way as for __open-folder
 
-Each action answers 204 when it worked. Each carries a key of its own: HMAC-SHA256 of the
+Two more actions write, and they take POST only (GET and HEAD answer 405):
+
+  /h/<id>/__post-words?k=<key>&card=<card key>&post=<post id>&base=<sha256>
+                             saves new words, a plain-text body of at most 32 KB, into the words
+                             file a post record names. Only a file inside that record's own
+                             project folder and below it, never directly in it, never a hidden
+                             file, never CLAUDE.md, never a link, at most 1 MB. The record's kind
+                             is not trusted: a plain record saves only into a .txt file, a
+                             LinkedIn draft record only into a .md file that opens with a
+                             frontmatter block. A plain save normalizes the words: no space or
+                             blank line at either end, one kind of line end throughout (the
+                             file's CR LF, else bare CR, else LF), one line end at the close. A
+                             LinkedIn draft keeps its frontmatter and its FIRST COMMENT section
+                             byte for byte, whatever its line ends, and a byte order mark at the
+                             start stays; read again before writing, the new bytes must give the
+                             same frontmatter and first comment, or nothing is written (400). A
+                             campaign plan's section is refused. The server's Pub lock covers
+                             LinkedIn draft files only: one whose frontmatter status starts with
+                             the word pub, published, posted or live (any case, so "Posted
+                             2026-12-01" counts) is refused. A caption .txt has no status of its
+                             own; the home page (home.js) locks it when its calendar card's stage
+                             on the board is one of those words, and the server does not check
+                             the board. When the words in the file no longer hash to base,
+                             nothing is written and the answer is 409 with the words the file
+                             holds now. When the new bytes equal the file's, nothing is written
+                             and the .bak is left as it is. Otherwise the last version is kept
+                             beside the file as <file>.bak (only one, replaced on each save), and
+                             the new one goes in whole: a new file in the same folder, then a
+                             replace. A replace makes a new file, so extended attributes such as
+                             Finder tags and colour labels on the old file are not carried over;
+                             the file's permission bits are kept
+  /h/<id>/__post-create?k=<key>&card=<card key>&plat=instagram|facebook|linkedin&when=<text>
+                             starts a post for an empty calendar slot: exactly two new files in
+                             outputs/post-previewer/ of the project holding the manifest's
+                             `home_pages: marketing` page, drafts/<card key>-<plat>.txt with the
+                             words and posts/<card key>-<plat>.json, a record in previewer.py's
+                             shape. Each is made fresh; a file or a post already there is 409,
+                             and nothing is ever overwritten
+
+Both answer only a request the browser marks same-origin, from the Origin
+http://127.0.0.1:<this port>, with the right key and a Content-Type of text/plain;charset=utf-8,
+all checked before the body is read.
+
+Each action answers 204 when it worked; the two writes answer 200 with JSON. Each carries a key of its own: HMAC-SHA256 of the
 action's label and the folder id with this computer's home secret. The proof /__merlin
 hands out is a different HMAC, over a first line no key and no folder id can start with, and
 the secret itself is never sent. A page on another website
@@ -126,11 +187,13 @@ address or none, is kept for 30 seconds per folder and add-on.
 Its own files live in ~/.merlin/home/ only: the secret (secret), the registered folders
 (folders.json), the running server (server.json), the two settings (settings.json) and a log
 (home.log) holding fixed codes, numbers and versions, never a path, a folder name or an id.
-It never writes in a business folder.
+In a business folder it writes only through the two keyed POST routes above: a post's words
+file and its .bak beside it, and the two new files of a started draft. Nothing else, ever.
 
 It listens on 127.0.0.1, refuses any Host other than the literal 127.0.0.1 (localhost
-included), answers GET and HEAD only, never lists a folder, never follows a path or a link out
-of where it may serve from, and never serves a dot file or CLAUDE.md. It stops by itself after
+included), answers GET and HEAD only (POST only on the two write routes), never lists a folder
+to the caller, never follows a path or a link out of where it may serve from, and never serves
+or writes a dot file or CLAUDE.md. It stops by itself after
 8 hours without a request. The hook's /__merlin probe is not counted as a request.
 
 For tests: MERLIN_HOME_PORTS ("lo-hi") replaces the port list, MERLIN_HOME_IDLE the idle
@@ -183,6 +246,14 @@ ACTIONS = {ACT_SETTINGS: "action:settings", ACT_OPEN_URL: "action:open-url",
            ACT_OPEN_FIELD_APP: "action:open-field-app"}
 ACTION_NAMES = {ACT_SETTINGS: "settings", ACT_OPEN_URL: "open_url", ACT_OPEN_FOLDER: "open_folder",
                 ACT_OPEN_CLAUDE: "open_claude", ACT_OPEN_FIELD_APP: "open_field_app"}
+# The two writes, POST only, kept apart from ACTIONS so the GET action route never takes them.
+ACT_POST_WORDS = "__post-words"
+ACT_POST_CREATE = "__post-create"
+POST_ACTIONS = {ACT_POST_WORDS: "action:post-words", ACT_POST_CREATE: "action:post-create"}
+POST_ACTION_NAMES = {ACT_POST_WORDS: "post_words", ACT_POST_CREATE: "post_create"}
+CARD_KEY = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z]{2,4}-[0-9]{1,2}\Z")
+POST_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,159}\Z")
+POST_BODY_MAX = 32 * 1024
 ENTRY_ID = re.compile(r"\A[0-9a-f]{12}\Z")
 
 SITE = "https://www.praxisatwork.com/"
@@ -213,7 +284,7 @@ TYPES = {
 # The home page: its own files only, fonts as data:, frames of pages on this computer, and
 # never framed by a page of another origin.
 HOME_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; "
+            "img-src 'self' data:; media-src 'self'; font-src 'self' data:; connect-src 'self'; "
             "frame-src 'self' http://127.0.0.1:*; frame-ancestors 'self'; "
             "base-uri 'none'; form-action 'none'")
 # A sample page runs its own scripts, inline ones included, and loads only its own files. It is
@@ -306,18 +377,34 @@ def port_range():
 
 
 def own_version():
-    """The first 16 hex characters of this file's SHA-256, unless MERLIN_HOME_VERSION is set.
+    """The first 16 hex characters of the code's SHA-256, unless MERLIN_HOME_VERSION is set.
     The hook computes the same value from the script it would start, so a server running
     older code reports a different version and is replaced."""
     return script_version(os.path.abspath(__file__))
 
 
+# Files beside the server script whose code the running server holds once loaded, so a change
+# to any of them must replace a running server too. A missing one counts as empty.
+VERSION_BESIDE = ("home_posts.py",)
+
+
 def script_version(path):
+    """The version of the server script at PATH: SHA-256 over its own bytes, then each file of
+    VERSION_BESIDE in its folder (name and bytes), first 16 hex characters."""
     v = os.environ.get("MERLIN_HOME_VERSION")
     if v:
         return v
     with open(path, "rb") as fh:
-        return hashlib.sha256(fh.read()).hexdigest()[:16]
+        h = hashlib.sha256(fh.read())
+    folder = os.path.dirname(os.path.abspath(path))
+    for name in VERSION_BESIDE:
+        h.update(b"\x00" + name.encode("ascii") + b"\x00")
+        try:
+            with open(os.path.join(folder, name), "rb") as fh:
+                h.update(fh.read())
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
 
 
 def server_argv(port, python=None):
@@ -467,7 +554,7 @@ def action_key(secret, action, fid):
     """The key one action carries for one folder: 32 hex characters of HMAC-SHA256 over the
     action's label and the folder id. A probe's proof is made over a different first line, so
     it is never a key."""
-    label = ACTIONS.get(action)
+    label = ACTIONS.get(action) or POST_ACTIONS.get(action)
     if not label or not secret or not fid:
         return ""
     return hmac.new(secret, ("%s:%s" % (label, fid)).encode("ascii"), hashlib.sha256).hexdigest()[:32]
@@ -708,20 +795,30 @@ def site_url_ok(url):
 # ---------------------------------------------------------------- the page's data
 
 _HOME_DATA = []
+_HOME_POSTS = []
 _HOME_DATA_LOCK = threading.Lock()
+
+
+def _load_beside(name, as_name, box):
+    with _HOME_DATA_LOCK:
+        if not box:
+            path = os.path.join(skill_dir(), name)
+            spec = importlib.util.spec_from_file_location(as_name, path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            box.append(mod)
+        return box[0]
 
 
 def home_data():
     """home_data.py beside this file, loaded by its path once (-I leaves this folder off the
     import path)."""
-    with _HOME_DATA_LOCK:
-        if not _HOME_DATA:
-            path = os.path.join(skill_dir(), "home_data.py")
-            spec = importlib.util.spec_from_file_location("merlin_home_data", path)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            _HOME_DATA.append(mod)
-        return _HOME_DATA[0]
+    return _load_beside("home_data.py", "merlin_home_data", _HOME_DATA)
+
+
+def home_posts():
+    """home_posts.py beside this file, loaded the same way: the post previewer's records."""
+    return _load_beside("home_posts.py", "merlin_home_posts", _HOME_POSTS)
 
 
 def addon_definitions(addons_file):
@@ -1041,6 +1138,11 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "MerlinHome"
     sys_version = ""
     protocol_version = "HTTP/1.0"
+    # Every read and write on the connection's socket gives up after 60 seconds without
+    # progress, so a client that opens a connection and stalls cannot hold a thread for good.
+    # A video sent in MEDIA_CHUNK pieces to a client that keeps reading is not cut: the limit
+    # is per piece, not for the whole answer.
+    timeout = 60
 
     def log_message(self, *args):  # nothing is logged per request
         pass
@@ -1142,7 +1244,18 @@ class Handler(BaseHTTPRequestHandler):
         self.server.touch()
         self.answer(405, b"method not allowed\n", extra={"Allow": "GET, HEAD"})
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_TRACE = do_CONNECT = not_allowed
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_TRACE = do_CONNECT = not_allowed
+
+    def do_POST(self):
+        """Only the two keyed writes take a POST; every other address answers as before."""
+        self.server.touch()
+        try:
+            self.post_write()
+        except Exception:  # never leak a trace to the caller
+            try:
+                self.refuse(500, "error")
+            except Exception:
+                pass
 
     def query(self):
         q = self.path.split("#", 1)[0].partition("?")[2]
@@ -1182,6 +1295,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(404, "not found")
         if len(parts) == 1 and parts[0] in ACTIONS:
             return self.action(parts[0], fid, business)
+        if len(parts) == 1 and parts[0] in POST_ACTIONS:
+            return self.answer(405, b"method not allowed\n", extra={"Allow": "POST"})
+        if parts[0] == "post":
+            return self.post_read(parts, fid, business)
         if parts == ["data.json"]:
             return self.data(fid, business)
         if len(parts) >= 3 and parts[0] == "samples":
@@ -1327,6 +1444,128 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             self.close_connection = True
 
+    # ------------------------------------------------------------ the post previewer
+
+    def json_answer(self, code, doc):
+        self.answer(code, json.dumps(doc, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def post_read(self, parts, fid, business):
+        """/h/<id>/post/<card key>.json, the posts of one calendar card, and
+        /h/<id>/post/<card key>/media/<post id>/<n>, one of their pictures or videos, with byte
+        ranges. No key; refused to anything but the home's own fetch, image or video."""
+        dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if len(parts) == 2 and parts[1].endswith(".json"):
+            if site not in ("", "same-origin") or dest not in ("", "empty"):
+                return self.refuse(403, "forbidden")
+            card = parts[1][:-5]
+            if not CARD_KEY.match(card):
+                return self.refuse(404, "not found")
+            return self.json_answer(200, home_posts().card_posts(business, home_data(), card, fid))
+        if len(parts) == 5 and parts[2] == "media":
+            if site not in ("", "same-origin") or dest not in ("", "empty", "image", "video", "audio"):
+                return self.refuse(403, "forbidden")
+            card, pid, n = parts[1], parts[3], parts[4]
+            if not CARD_KEY.match(card) or not POST_ID.match(pid) or not re.fullmatch(r"[0-9]{1,3}", n):
+                return self.refuse(404, "not found")
+            return self.post_media(business, card, pid, int(n))
+        return self.refuse(404, "not found")
+
+    def post_media(self, business, card, pid, n):
+        hp = home_posts()
+        found = hp.media_file(business, home_data(), card, pid, n)
+        opened = hp.open_checked(found[0], found[1]) if found else None
+        if not opened:
+            return self.refuse(404, "not found")
+        fh, st = opened
+        with fh:
+            size = st.st_size
+            base = (("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                    ("Referrer-Policy", "no-referrer"), ("Content-Security-Policy", MEDIA_CSP),
+                    ("Accept-Ranges", "bytes"))
+            self.close_connection = True
+            try:
+                rng = hp.parse_range(self.headers.get("Range"), size)
+            except ValueError:
+                self.send_response(416)
+                for k, v in base + (("Content-Range", "bytes */%d" % size), ("Content-Length", "0")):
+                    self.send_header(k, v)
+                self.end_headers()
+                return
+            start, end = rng if rng else (0, size - 1)
+            length = max(0, end - start + 1)
+            self.send_response(206 if rng else 200)
+            for k, v in base + (("Content-Type", found[2]), ("Content-Length", str(length)),
+                                ("Last-Modified", email.utils.formatdate(st.st_mtime, usegmt=True))):
+                self.send_header(k, v)
+            if rng:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            try:
+                fh.seek(start)
+                left = length
+                while left > 0:
+                    chunk = fh.read(min(MEDIA_CHUNK, left))
+                    if not chunk:
+                        break  # shorter than it was: the connection closes, the length is wrong
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except OSError:  # a video being scrubbed cancels its range requests
+                pass
+
+    def post_write(self):
+        """POST /h/<id>/__post-words?k=<key>&card=<card key>&post=<post id>&base=<sha256> and
+        POST /h/<id>/__post-create?k=<key>&card=<card key>&plat=<platform>&when=<text>. Every
+        check of the request runs before its body is read, and home_posts runs every check of
+        the files before it writes. Any other POST answers 405, as it always has."""
+        if not self.host_ok():
+            return self.refuse(403, "forbidden")
+        raw = self.path.split("?", 1)[0].split("#", 1)[0]
+        segs = raw.split("/")
+        if len(segs) != 4 or segs[0] != "" or segs[1] != "h" or segs[3] not in POST_ACTIONS:
+            return self.answer(405, b"method not allowed\n", extra={"Allow": "GET, HEAD"})
+        fid, act = segs[2], segs[3]
+        entry = read_registry().get(fid)
+        if not isinstance(entry, dict) or entry.get("kind") != "business" or not isinstance(entry.get("path"), str):
+            return self.refuse(404, "not found")
+        business = entry["path"]
+        if not os.path.isdir(business):
+            return self.refuse(404, "not found")
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        if site != "same-origin" or origin != "http://%s:%d" % (HOST, self.server.server_address[1]):
+            return self.refuse(403, "forbidden")
+        q = self.query()
+        want = action_key(read_secret(), act, fid)
+        if not want or not hmac.compare_digest(q.get("k", "").encode("utf-8", "replace"), want.encode("ascii")):
+            return self.refuse(403, "forbidden")
+        ctype = (self.headers.get("Content-Type") or "").replace(" ", "").lower()
+        if ctype != "text/plain;charset=utf-8":
+            return self.refuse(415, "plain text only")
+        length = (self.headers.get("Content-Length") or "").strip()
+        if not re.fullmatch(r"[0-9]{1,6}", length):
+            return self.refuse(411, "length required")
+        if int(length) > POST_BODY_MAX:
+            return self.refuse(413, "too long")
+        body = self.rfile.read(int(length)) if int(length) else b""
+        if len(body) != int(length):
+            return self.refuse(400, "bad request")
+        hp = home_posts()
+        try:
+            if act == ACT_POST_WORDS:
+                with self.server.posts_lock:
+                    doc = hp.save_words(business, home_data(), q.get("card", ""), q.get("post", ""),
+                                        q.get("base", ""), body, replace_retry)
+            else:
+                with self.server.posts_lock:
+                    doc = hp.create_draft(business, home_data(), self.server.addons_file(), q.get("card", ""),
+                                          q.get("plat", ""), q.get("when", ""), body)
+        except hp.Refused as r:
+            return self.json_answer(r.code, dict({"ok": False, "reason": r.reason}, **r.extra))
+        return self.json_answer(200, doc)
+
     # ------------------------------------------------------------ data.json
 
     def data(self, fid, business):
@@ -1369,7 +1608,7 @@ class Handler(BaseHTTPRequestHandler):
             if entry_id:
                 pages[aid]["entry"] = entry_id
         actions = {}
-        for act, key_name in ACTION_NAMES.items():
+        for act, key_name in list(ACTION_NAMES.items()) + list(POST_ACTION_NAMES.items()):
             k = action_key(secret, act, fid)
             if k:
                 actions[key_name] = "/h/%s/%s?k=%s" % (fid, act, k)
@@ -1499,6 +1738,7 @@ class Server(ThreadingHTTPServer):
         self.addons_path = addons_path
         self.bridge = BridgeCache()
         self.settings_lock = threading.Lock()
+        self.posts_lock = threading.Lock()   # one post write at a time, so the last one holds
         self.open_url = open_url
         self.open_folder = open_folder
         self.run_bridge = run_bridge
