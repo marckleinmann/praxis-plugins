@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.1",
-      "hash": "f5e33a5521d38434142f87492037c81da74009a94992903503c93a0cf11d79c4",
+      "version": "1.7.2",
+      "hash": "8a43be2fa8321fde079a6d98ee0fdb1a0f0ee7cbbdeb42e6c85e0df7d986dc87",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "4e61f54f678d669649462933fd86b77a364491e9b05d865dec9f950f674c1c7f",
-        ".codex-plugin/plugin.json": "076850660620c439fd188854b290c647037ea79a49903a766bace02dbc599b60",
+        ".claude-plugin/plugin.json": "d5f7364001086d7a8f7d20cee67f40425afa9b5e343a25fa6e18868c6b520adb",
+        ".codex-plugin/plugin.json": "4b9f2e02d0426135430a26bffc903a49235e382712dfb2951fca9b0dd4d91ef2",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -57,7 +57,7 @@
         "skills/about-me-setup/SKILL.md": "86f87c91796a9219ad18df751028d9654dfff804cb6cbc1d5084156588669149",
         "skills/anti-slop/SKILL.md": "4c6495b468b763c72fd0eeb146a9499830c0735bc09c89b48386c6a7aeb4a68b",
         "skills/company-info-setup/SKILL.md": "a8ae6b191f204165f8cb6fe3e0983c26b6ca229baa17afd1bcd40d228aebd0de",
-        "skills/draft-email/SKILL.md": "b18b8c5b85d8e75a3b7e2aa07ca8e1207f6af13eae6a981075169be13850ba56",
+        "skills/draft-email/SKILL.md": "bce9f2bcc6fa69f95d8e533ba75392c8574c6c7c4616fb6a69e5a1687c125112",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
         "skills/home/SKILL.md": "32a255a4723eefbe10bb5873b4f52586a174711bf45ecf059cf4c50583c45ec2",
