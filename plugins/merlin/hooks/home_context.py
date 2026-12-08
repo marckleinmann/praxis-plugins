@@ -462,8 +462,9 @@ def project_tab(info, project):
     """The add-on tab a regular project opens on, inside the home: (fragment, label) or None.
     First the project's own `home: <add-on id>` line in the manifest, when that add-on is
     installed and switched on here or has a `home_pages:` page. Else the `home_pages:` page that sits in that project's folder and passes every
-    check, for example the marketing dashboard in the Marketing folder. A project with neither
-    opens on its own page as before."""
+    check, for example the marketing dashboard in the Marketing folder. Else the page of a shared
+    `linked_folders:` entry whose `project:` line names it. A project with none of these opens on
+    its own page as before."""
     hd = data_mod()
     rows, _found = hd.read_addon_list(addons_file())
     labels = dict((r["id"], r.get("label") or r["id"]) for r in rows
@@ -481,6 +482,15 @@ def project_tab(info, project):
     for key in sorted(pages):
         if owning_project(info, real(pages[key])) == project:
             return "#" + quote(key, safe=FRAGMENT_SAFE), labels[key]
+    # A folder shared with you whose `linked_folders:` entry names this project with `project:`
+    # opens on that entry's page, for example a client's folder on that client's Marketing tab
+    # (draft-previewer 2026-12-08).
+    for entry in hd.linked_entries(info["business"], info["manifest"], set(labels)):
+        if entry.get("project") == project and entry.get("show") == "shared":
+            for aid in sorted(entry["pages"]):
+                if aid in labels:
+                    return ("#shared/%s/%s" % (entry["id"], quote(aid, safe=FRAGMENT_SAFE)),
+                            "%s · %s" % (entry["name"], labels[aid]))
     return None
 
 

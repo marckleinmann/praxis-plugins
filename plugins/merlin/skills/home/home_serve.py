@@ -75,6 +75,18 @@ What it answers, and nothing else:
                              range (206, or 416 when it cannot be met), so a video can jump to any
                              time. Refused unless the request comes from this very origin and is
                              a fetch, an image, a video or a sound. Read only
+  /h/<id>/drafts.json
+                             every draft waiting for approval: the records home_drafts.py wrote
+                             in <project>/outputs/drafts/ of the business folder's own projects,
+                             newest first, with route addresses and file names only. Refused like
+                             the post read route. Read only
+  /h/<id>/draft/<project>/<draft id>/media/<n>
+                             one picture or video a draft names, by the same checks and byte
+                             ranges as the post media route
+  /h/<id>/draft/<project>/<draft id>/page
+                             the one .html file a page draft names, at most PAGE_LIMIT bytes,
+                             under PAGE_CSP like the page route; every answer, refusals included,
+                             carries that header
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -385,7 +397,7 @@ def own_version():
 
 # Files beside the server script whose code the running server holds once loaded, so a change
 # to any of them must replace a running server too. A missing one counts as empty.
-VERSION_BESIDE = ("home_posts.py",)
+VERSION_BESIDE = ("home_posts.py", "home_drafts.py")
 
 
 def script_version(path):
@@ -796,6 +808,7 @@ def site_url_ok(url):
 
 _HOME_DATA = []
 _HOME_POSTS = []
+_HOME_DRAFTS = []
 _HOME_DATA_LOCK = threading.Lock()
 
 
@@ -819,6 +832,11 @@ def home_data():
 def home_posts():
     """home_posts.py beside this file, loaded the same way: the post previewer's records."""
     return _load_beside("home_posts.py", "merlin_home_posts", _HOME_POSTS)
+
+
+def home_drafts():
+    """home_drafts.py beside this file, loaded the same way: drafts waiting for approval."""
+    return _load_beside("home_drafts.py", "merlin_home_drafts", _HOME_DRAFTS)
 
 
 def addon_definitions(addons_file):
@@ -1172,7 +1190,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(segs) != 4 or segs[0] != "" or segs[1] != "h":
             return False
         rest = unquote(segs[3]).replace("\\", "/")
-        return any(rest == r or rest.startswith(r + "/") for r in ("page", "linked"))
+        if any(rest == r or rest.startswith(r + "/") for r in ("page", "linked")):
+            return True
+        # /h/<id>/draft/<project>/<draft id>/page: a page draft, under the same header
+        dp = rest.split("/")
+        return len(dp) == 4 and dp[0] == "draft" and dp[3] == "page"
 
     def answer(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
         extra = dict(extra or {})
@@ -1301,6 +1323,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.post_read(parts, fid, business)
         if parts == ["data.json"]:
             return self.data(fid, business)
+        if parts == ["drafts.json"]:
+            return self.drafts_list(fid, business)
+        if parts[0] == "draft":
+            return self.draft_read(parts, business)
         if len(parts) >= 3 and parts[0] == "samples":
             return self.sample(parts[1], parts[2:])
         if parts[0] == "page":
@@ -1474,6 +1500,12 @@ class Handler(BaseHTTPRequestHandler):
     def post_media(self, business, card, pid, n):
         hp = home_posts()
         found = hp.media_file(business, home_data(), card, pid, n)
+        return self.stream_media(found)
+
+    def stream_media(self, found):
+        """Send FOUND, (real path, stat, content type) of a checked file, or refuse when it is
+        None or no longer the file checked. One byte range, as the post media route answers."""
+        hp = home_posts()
         opened = hp.open_checked(found[0], found[1]) if found else None
         if not opened:
             return self.refuse(404, "not found")
@@ -1514,6 +1546,53 @@ class Handler(BaseHTTPRequestHandler):
                     left -= len(chunk)
             except OSError:  # a video being scrubbed cancels its range requests
                 pass
+
+    def drafts_list(self, fid, business):
+        """/h/<id>/drafts.json: every draft of the business folder's projects, newest first, with
+        route addresses only (home_drafts.py). No key; only to the home's own fetch. Read only."""
+        dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site not in ("", "same-origin") or dest not in ("", "empty"):
+            return self.refuse(403, "forbidden")
+        hdr = home_drafts()
+        hd, hp = home_data(), home_posts()
+        biz, recs = hdr.records(business, hd, hp)
+        out = [hdr.public(r, biz, fid, quote, hd, hp) for r in recs]
+        return self.json_answer(200, {"drafts": out})
+
+    def draft_read(self, parts, business):
+        """/h/<id>/draft/<project>/<draft id>/media/<n>, one picture or video of a draft, with
+        byte ranges, and /h/<id>/draft/<project>/<draft id>/page, a page draft under PAGE_CSP.
+        The record and its file are found and checked again on every request. Read only."""
+        dest = (self.headers.get("Sec-Fetch-Dest") or "").strip().lower()
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        hdr = home_drafts()
+        if len(parts) == 4 and parts[3] == "page":
+            self.page_taken = True
+            if self.cross_site():
+                return self.refuse(403, "forbidden")
+            project, did = parts[1], parts[2]
+            if not hdr.DRAFT_ID.match(did):
+                return self.refuse(404, "not found")
+            hd, hp = home_data(), home_posts()
+            biz, rec = hdr.find(business, project, did, hd, hp)
+            found = hdr.file_check(rec, 0, biz, hd, hp) if rec and rec["kind"] == "page" else None
+            body = hd.read_page_file(found[0], found[1]) if found else None
+            if body is None:
+                return self.refuse(404, "not found")
+            return self.answer(200, body, PAGE_TYPE)
+        if len(parts) == 5 and parts[3] == "media":
+            if site not in ("", "same-origin") or dest not in ("", "empty", "image", "video", "audio"):
+                return self.refuse(403, "forbidden")
+            project, did, n = parts[1], parts[2], parts[4]
+            if not hdr.DRAFT_ID.match(did) or not re.fullmatch(r"[0-9]{1,3}", n):
+                return self.refuse(404, "not found")
+            hd, hp = home_data(), home_posts()
+            biz, rec = hdr.find(business, project, did, hd, hp)
+            if not rec or rec["kind"] == "page":
+                return self.refuse(404, "not found")
+            return self.stream_media(hdr.file_check(rec, int(n), biz, hd, hp))
+        return self.refuse(404, "not found")
 
     def post_write(self):
         """POST /h/<id>/__post-words?k=<key>&card=<card key>&post=<post id>&base=<sha256> and
@@ -1627,8 +1706,13 @@ class Handler(BaseHTTPRequestHandler):
                 mods.append(mod)
             linked.append({"id": e["id"], "name": e["name"], "via": e.get("via"), "modules": mods,
                            "field_app": e.get("field_app") or []})
+        try:
+            drafts_waiting = sum(1 for r in home_drafts().records(business, home_data(), home_posts())[1]
+                                 if r["status"] == "draft")
+        except Exception:  # the drafts count never stops the home from drawing
+            drafts_waiting = 0
         doc = {"home": home, "settings": read_settings(), "actions": actions, "addon_pages": pages,
-               "linked": linked}
+               "linked": linked, "drafts_waiting": drafts_waiting}
         body = json.dumps(doc, ensure_ascii=False).encode("utf-8")
         self.answer(200, body, "application/json; charset=utf-8")
 

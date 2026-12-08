@@ -515,7 +515,7 @@ when a name in it starts with `merlin-marketing@`.
       tools. Chats in your other projects no longer load them. The fal
       connection itself, the link to your fal.ai account, belongs to your
       Claude account, not to a folder, so its own tools still load in every
-      chat." If a later "install my Praxis tools" turns the tools back on
+      chat." If a later "update my Praxis tools" turns the tools back on
       everywhere, saying "keep the image tools in my Marketing project" runs
       this step again.
    That trigger on its own runs only this step, for the project named

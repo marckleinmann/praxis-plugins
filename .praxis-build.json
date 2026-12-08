@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.3",
-      "hash": "ef02f1bb743de837ee6fee7e1d8cf8def7f1e70fca6ea2b67c975aa8e3e1868e",
+      "version": "1.7.4",
+      "hash": "7c4f9007c3e2c0ca6abcd1c28cb5fa98697e451b17decedbd900b96ce76ec091",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,12 +30,12 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "3c621d2d675ce02ceda54e77996e012ab1721fb2e2e00b59c551c28d886ff78e",
-        ".codex-plugin/plugin.json": "804b0a19c83ca769044ea0ab8828dbf9c8745354c6a5d17b7e3263960db4cb60",
+        ".claude-plugin/plugin.json": "b4e9ff32956cc929466c5926b28b08eba217aeef6d95b4b38ba52bf693a51531",
+        ".codex-plugin/plugin.json": "1317e1a23d768868fe9e70803de5bf17cf6835eccf612f2494c590545f3a79cb",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
-        "hooks/home_context.py": "a17a7cb10c7cbc4b672f1251d933bf9a623afe1c836fd346a3a22bab2421eae8",
+        "hooks/home_context.py": "dfd91e51510bac29915384015b19b4865269289a2c37376396c2b9e6f57baa43",
         "hooks/hooks.json": "c3b7240495c26b08c33589e3997bf3a20646e4a7abd3ddc9661f2d8386b91e89",
         "hooks/session-start.sh": "8114e325414bd007d53cbf7e8593cface60eba87f4dd87688ccb6fcd9c475c0d",
         "lib/engine/triage-tasks/claim_id.py": "912c0eda9c100046a30e27b64661cf04119574748f4e8066d0918619ec1de3d5",
@@ -60,21 +60,22 @@
         "skills/draft-email/SKILL.md": "bce9f2bcc6fa69f95d8e533ba75392c8574c6c7c4616fb6a69e5a1687c125112",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
-        "skills/home/SKILL.md": "db7a5b5efc4a2a605148b6e7e2fd3678fb1125e369388a5f8708fe907a82ace0",
+        "skills/home/SKILL.md": "ecbbaef6b391ad08303bda41f2fa577fc59cd9fb3326a995d9aa324df7cbec57",
         "skills/home/addons/addons.json": "49893377705dd2648c423c5fd37e79ba859b3013b4aefdc5d283a6ec18f4060c",
         "skills/home/addons/samples/construction/index.html": "b279428cddabbbf3a47ee96621569c895110c6b60e3f2c809916d18520e56441",
         "skills/home/addons/samples/marketing/builder.html": "b260aa81e763d15d9f1764d9051e68d14606b8491e4b00f558b861c18d4a1fb6",
         "skills/home/addons/samples/marketing/masonry.html": "bff2b3e57c4bc18319bf67ec277f51894eb75c5e3d295102f735257fcd4d6876",
         "skills/home/addons/samples/training/index.html": "8992aec14c4e52b0a6099fac81749f508de4665ce09dab22c98d96123b4be38c",
-        "skills/home/home_data.py": "1a48805e250ea2bd3f307b2f1a33a354fab695e9885ee045c741e7bb951ea63b",
+        "skills/home/home_data.py": "ca7812657580d877835c83605412aef40f3463a6b107f10cc9cd3b28446a4256",
+        "skills/home/home_drafts.py": "51123dc40ea12b2ffc54680b322a19e5d49ef3e3875828e6ef7d2ba0d5e088ae",
         "skills/home/home_posts.py": "5883153e9001d450776059018ad217bfd7ea76a25c8fb715bbbd0f8c3e3640bc",
-        "skills/home/home_serve.py": "de44ad9b1b85bc37ea63182834749cda4fb90e7702b110a12d262f4dc1649bed",
+        "skills/home/home_serve.py": "2dc0b2f2c98792911e6dcd71742c6be7f804c81e58e49a9888741b34b56353c9",
         "skills/home/shell/fonts-OFL.txt": "286418f62f6f92420d043158f6dce1e8a67b4239d1f07ed6fe7d34557a902541",
         "skills/home/shell/fonts.css": "d0bb0a2cc0d278b8703ab3cccf4fda875ea591815a8e228b42842c4bc85a9de9",
         "skills/home/shell/framed.js": "17028292d7d5ee11aa7c0678b881fee0d73bdf141dc6781b905f2df120f5e955",
-        "skills/home/shell/home.css": "14a5e2a1ae2a94b4f413584f71563bb481d94014f956d61fad8a5fdbb4554b95",
-        "skills/home/shell/home.html": "097ea53353d60e083310c41d5b08981da0a3ebde19e75b9e5f77520f9f153075",
-        "skills/home/shell/home.js": "b6ed9fe8ef75ff7ba7e7dbcb97b377173a045461a644d7ae7cebc35d01fda313",
+        "skills/home/shell/home.css": "d5021868033aa10d4663c8e3038b338e3efadcd4e8059bb2a8e186316c810f57",
+        "skills/home/shell/home.html": "0f3a0016ed0122928083fc6dfc7b4215d9de6531262eccb42b26fd181d7ddbbf",
+        "skills/home/shell/home.js": "d297d03abe3878043553c7096650110c2f4e80cb00b74fdc9d8e61e24ea09a51",
         "skills/home/shell/merlin-logo-master-dark.svg": "479521b3914d83bf226b0b74a3a021ff0369b2d3013089285cee28ba45759b80",
         "skills/home/shell/merlin-logo-master-light.svg": "484b34bd72541f93e2be2f2ce0b1ed58ba0289e54e5805db88aef1b8dfea4e0d",
         "skills/meeting-dissect/SKILL.md": "f975ea3a40816637fb7b6170c019d3816f36ef2e4a153240cd1f03662fb4a736",
@@ -90,7 +91,7 @@
         "skills/project-from-folder/SKILL.md": "39dc8b5d77bba9c08af01d0de9c74ffeb8a94c55b989114e6fbef37188dff269",
         "skills/project-from-folder/scripts/inventory.py": "36eca48429c7efc3b80f26a4a75dcbc756c4d84472672029f31d1e21b1e69d19",
         "skills/project-from-folder/scripts/write_project.py": "17ab2a5b22093e9cd3a07bf9dc01d46720331ee917c2672e325ac923977fdc31",
-        "skills/project-setup/SKILL.md": "dcf535d26f88eee65dc43d59e1f3a43828f507862b24dc3f42ffe43c74742d5e",
+        "skills/project-setup/SKILL.md": "3a0df5a7b69191608791543ca87e89679ad221007d5b1d0f761012e2abc36d90",
         "skills/project-setup/scripts/adopt.py": "fd9a3750793b0f1614d0cef51907f1c59f6a38e069790c6e520bab94baffed3c",
         "skills/project-setup/scripts/copy_in.py": "9210d0e490ed3ecef1c3c577a678c26b04ce74824f674dfa873019bdf4f3fd83",
         "skills/project-setup/scripts/plugin_scope.py": "eb045805501d5cb14f6c6876b84467213a5a73ad48b4532e8c2ca3eede4070b3",
@@ -109,16 +110,16 @@
       }
     },
     "praxis-connect": {
-      "version": "1.3.7",
-      "hash": "edeeb133661a37d86ddf5ab8004bca416c0cc4207fc4385ab74fdb0bac33679d",
+      "version": "1.3.8",
+      "hash": "228bb1b8f403c76aaafaa6ac383c1e53e067c8869e262bd2765f5ac2bb5a387b",
       "skills": [
         "connect"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "1974343f1368708e41d701f1546a8c3652c6741f5c9b1a859843adcf73cdce4d",
-        ".codex-plugin/plugin.json": "5d462d009789bd066390e1de52c25d80fe70c815ca2cf60f71cf63edf3c051e6",
+        ".claude-plugin/plugin.json": "145114474aed01c773bde85d8f2b6026ded01e82753e0084129e77b98504e2d4",
+        ".codex-plugin/plugin.json": "b5021a3c71529de23840b1e07b5edae7ea0e0646f032f26ae4e8c2b3a570c466",
         "scripts/praxis-connect.mjs": "1a4689e1459f9a3ec1d13613ab78fbc661680c564689080ea65cdb44417d4c62",
-        "skills/connect/SKILL.md": "68ad1292ab1567c1509ae454a0d122122bd0daee3650ed1558bcc4a36fd27909"
+        "skills/connect/SKILL.md": "bd393891db0decb6f59d2547adafe08ae59a96f898704bb65c91932c283da380"
       }
     }
   }

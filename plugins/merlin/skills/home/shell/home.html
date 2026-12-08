@@ -18,6 +18,7 @@
   </div>
   <a class="nl" data-nav="projects" data-tip="Projects" data-hash="projects"><svg class="i" viewBox="0 0 24 24"><path d="M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"/><path d="M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"/></svg><span>Projects</span></a>
   <div class="addon-links" data-place="side" style="display:contents"></div>
+  <a class="nl" data-nav="drafts" data-tip="Drafts waiting for your yes" data-hash="drafts"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 13l2 2 4-4"/></svg><span>Drafts</span><em class="drn" hidden></em></a>
   <div class="sp"></div>
   <div class="shared-links" data-place="side" style="display:contents"></div>
   <a class="nl" data-guides data-tip="Guides (opens a browser tab)"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12"/></svg><span>Guides</span><svg class="i ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
@@ -31,6 +32,7 @@
   <a class="logo" data-home aria-label="Merlin by Praxis"><img class="d" src="merlin-logo-master-dark.svg" alt=""><img class="l" src="merlin-logo-master-light.svg" alt=""></a>
   <a class="nl" data-nav="projects" data-hash="projects"><svg class="i" viewBox="0 0 24 24"><path d="M20 5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h2.5a1.5 1.5 0 0 1 1.2.6l.6.8a1.5 1.5 0 0 0 1.2.6z"/><path d="M3 8.268a2 2 0 0 0-1 1.738V19a2 2 0 0 0 2 2h11a2 2 0 0 0 1.732-1"/></svg><span>Projects</span></a>
   <div class="addon-links" data-place="top" style="display:contents"></div>
+  <a class="nl" data-nav="drafts" data-hash="drafts" title="Drafts waiting for your yes"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 13l2 2 4-4"/></svg><span>Drafts</span><em class="drn" hidden></em></a>
   <div class="sp"></div>
   <div class="shared-top" id="sharedTop" hidden><button class="nl" id="sharedBtn" title="Shared with you" aria-label="Shared with you" aria-expanded="false" aria-controls="sharedPop"><svg class="i" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Shared</span></button><div class="shared-pop" id="sharedPop" role="menu" aria-label="Shared with you" hidden></div></div>
   <a class="nl gd" data-guides title="Guides (opens a browser tab)"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12"/></svg><span>Guides</span><svg class="i ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
@@ -109,11 +111,24 @@
 </div></section>
 
 <!-- A plugin page, or an add-on's sample, in a frame -->
+<!-- Drafts waiting for approval (draft-previewer 2026-12-08) -->
+<section class="view" id="v-drafts"><div class="col">
+  <div class="head">
+    <div class="lab">Drafts</div>
+    <div class="hero">Waiting for your yes</div>
+    <p class="lead">Pictures, videos and pages a session made for you to approve. Answer in the chat; this page only shows them.</p>
+  </div>
+  <div class="tools drtools"><span class="seg" id="drStatus" role="group" aria-label="Which drafts"></span><span class="seg" id="drWho" role="group" aria-label="Whose drafts" hidden></span></div>
+  <div class="grid drgrid" id="drGrid"></div>
+  <div class="empty" id="drEmpty" hidden></div>
+</div></section>
+
 <section class="view" id="v-plugin">
   <div class="framewrap" id="framewrap">
     <div class="prebar" id="prebar" hidden><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="preT"></b><small id="preS"></small></div><span class="seg" id="segSample" role="group" aria-label="Sample business" hidden></span><button class="btn" id="preGo" hidden><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span></span></button></div>
     <button class="btn fsexit" id="fsExit" type="button" hidden>Exit full screen</button>
     <div class="prebar on shbar" id="shbar" hidden><div><b class="who"><span id="shT"></span><span class="chip" id="shChip"></span></b><small id="shS"></small></div></div>
+    <div class="prebar on drbar" id="drbar" hidden><div><b><span class="drbar-t">Draft, not published yet.</span> <span id="drbarT"></span></b><small id="drbarS"></small></div><span class="drbar-n" id="drbarN"></span><button class="ghost" id="drbarPrev" type="button" aria-label="Previous draft" title="Previous draft">‹</button><button class="ghost" id="drbarNext" type="button" aria-label="Next draft" title="Next draft">›</button><button class="ghost" id="drbarClose" type="button" aria-label="Back to the drafts" title="Back to the drafts">✕</button></div>
   </div>
 </section>
 

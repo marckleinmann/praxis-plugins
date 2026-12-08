@@ -970,7 +970,10 @@ def linked_entries(business, manifest, addon_ids):
                     links.append((lname, url.strip()))
         out.append({'id': eid, 'name': name, 'via': _short_text(e.get('via')), 'show': show,
                     'folder': real, 'pages': pages, 'field_app': links,
-                    'media': _media_block(e.get('media'), real, biz, home)})
+                    'media': _media_block(e.get('media'), real, biz, home),
+                    # the project on the manifest's list whose chats open on this entry's page
+                    # (draft-previewer 2026-12-08); only read, never trusted as a path
+                    'project': _short_text(e.get('project'))})
     return out
 
 

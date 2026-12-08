@@ -75,6 +75,30 @@ when the add-on is installed and switched on or has a `home_pages:` page. Until 
 a page of its own on this computer, that tab shows its sample. The same rule applies:
 add or change the line only when the person asks, after showing them the exact line.
 
+## Drafts waiting for your yes
+
+Anything a session shows the person for approval (a picture, a video, a draft of a dashboard
+page) opens in the home's Drafts page, never on a local server of the session's own. The drafts
+command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
+
+1. Register it: `python3 -I -B "<drafts>" add "<project folder>" --kind image|video|page --file
+   "<full path>" --title "<what it is, in plain words>"`. Add more `--file` for several pictures
+   of one draft. A page draft names one `.html` file and `--draft-of marketing`. A draft for a
+   client's shared page adds `--client "<the shared entry's name>"`, so its photos load the way
+   the published page's do. Options for one decision share `--group <short-id>`. Every file must
+   be inside the business folder. It prints the part of the address that opens the draft,
+   starting `#drafts/`.
+2. Open it: take the address from step 1 of "Open the home", replace everything from its `#`
+   on with that `#drafts/` part, and open it in the browser pane.
+3. The picture still goes into the chat when you ask about it. The Drafts page is the closer
+   look, not a replacement for the picture.
+4. When the person answers, record it: `python3 -I -B "<drafts>" status "<project folder>"
+   <draft id> approved|not-approved`. Approving one draft of a group takes the others in that
+   group off the waiting list (they become "not picked").
+
+The command writes only in the project's own `outputs/drafts/` folder. The home only reads it.
+The Drafts page writes nothing.
+
 ## Turn it off or back on
 
 Said as: "turn off the Merlin home", "stop opening the Merlin home", "turn the Merlin home
@@ -90,8 +114,9 @@ commands are the only ones that write it.
 
 ## Boundaries
 
-- This skill opens the home, or turns it off or on. It never creates, edits or deletes
-  anything else, in the business folder or anywhere.
+- This skill opens the home, or turns it off or on, and its drafts command writes draft records
+  in a project's `outputs/drafts/`. It never creates, edits or deletes anything else, in the
+  business folder or anywhere.
 - A dashboard that lives in the home opens inside the home, on its own tab, never on its own
   address, so the person keeps the menu to get back. The marketing dashboard (a `home_pages:`
   line above): the address from step 1 plus `#marketing`. A page from a shared folder: plus
