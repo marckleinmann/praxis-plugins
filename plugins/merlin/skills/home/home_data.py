@@ -74,6 +74,10 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
   "projects": [{
       "id": page id (below), "name", "path", "exists": bool, "has_job_json": bool,
       "label": "design" or null (the manifest entry's `label:` line; any other value is null),
+      "home_tab": add-on id or null (the manifest entry's `home:` line; the page shows a button to
+                  that add-on's tab when the add-on has one),
+      "brief": null or {"file": "brief.md", "purpose", "does", "not_for", "rule"}: each the first
+               line of that part of brief.md, or null when it is empty or "not decided yet",
       "continuity": null or {
           "file": "CONTINUITY.md", "saved": time,
           "status": first sentence of the current-state section, or null,
@@ -1292,10 +1296,71 @@ def read_continuity(project):
             'updated': updated}
 
 
+# ------------------------------------------------------------------ brief.md
+
+BRIEF_TEXT_MAX = 240   # characters: the most one overview line shows
+# `**Purpose:** text`, `**Purpose**: text`, `Purpose: text` or the same as a list item. The colon is
+# required, so a line such as "Purpose-built tools" is never read as the purpose.
+PURPOSE_RE = re.compile(r'^(?:[-*+]\s+)?\**\s*Purpose\s*(?::\s*\**|\**\s*:)\s*(.*)$', re.I)
+# A value that says nothing yet: the setup's "not decided yet", or a template placeholder.
+EMPTY_VALUE_RE = re.compile(r'\A(?:not decided yet\.?|tbd\.?|n/?a\.?|none\.?|-+|<[^>]*>|\[[^\]]*\])\Z', re.I)
+
+
+def _brief_value(s):
+    if not s:
+        return None
+    s = re.sub(r'\*\*(.+?)\*\*', r'\1', s).strip()
+    if not s or EMPTY_VALUE_RE.match(s):
+        return None
+    return s if len(s) <= BRIEF_TEXT_MAX else s[:BRIEF_TEXT_MAX - 1].rstrip() + '\u2026'
+
+
+def read_brief(project):
+    """The project page's overview, from the project's brief.md: what the project is for, and
+    the first line of what it does, what it is not, and its rules. None without a brief.md, or
+    when it holds none of these yet (2026-12-09)."""
+    text = _read_text(os.path.join(project, 'brief.md'))
+    if text is None:
+        return None
+    purpose = None
+    for line in text.split('\n'):
+        line = line.strip()
+        if line.startswith('## '):
+            break   # the Purpose line sits in the header, above the first section
+        m = PURPOSE_RE.match(line)
+        if m:
+            purpose = _brief_value(m.group(1))
+            break
+    secs = _sections(text)
+    if purpose is None:   # a brief written with a `## Purpose` section instead
+        body = _find_section(secs, lambda h: h == 'purpose')
+        purpose = _brief_value(_first_line(body)) if body is not None else None
+
+    def first(test):
+        body = _find_section(secs, test)
+        return _brief_value(_first_line(body)) if body is not None else None
+    out = {'file': 'brief.md', 'purpose': purpose,
+           'does': first(lambda h: h.startswith('what it does')),
+           'not_for': first(lambda h: h.startswith('what it is not')),
+           'rule': first(lambda h: h.startswith('rules'))}
+    return out if any(out[k] for k in ('purpose', 'does', 'not_for', 'rule')) else None
+
+
 # ------------------------------------------------------------------ files
 
+# Files the operating system writes into a folder on its own. A person never saved one, so a
+# project page never lists or counts one (2026-12-09: desktop.ini showed as a project's
+# latest file on Windows). Compared in lower case.
+SYSTEM_FILES = frozenset(('desktop.ini', 'thumbs.db', 'ehthumbs.db', 'icon\r'))
+
+
+def is_system_file(name):
+    """True for a hidden file (a leading dot) or one the operating system writes by itself."""
+    return name.startswith('.') or name.lower() in SYSTEM_FILES
+
+
 def newest_files(folder, now_limit=None):
-    """Count every file under FOLDER (hidden ones skipped) and keep the newest few."""
+    """Count every file under FOLDER (hidden and system files skipped) and keep the newest few."""
     out = {'folder': folder, 'exists': os.path.isdir(folder), 'count': 0, 'truncated': False, 'newest': []}
     if not out['exists']:
         return out
@@ -1304,7 +1369,7 @@ def newest_files(folder, now_limit=None):
     for dirpath, dirnames, filenames in os.walk(folder):
         dirnames[:] = sorted(n for n in dirnames if not n.startswith('.'))
         for n in filenames:
-            if n.startswith('.'):
+            if is_system_file(n):
                 continue
             walked += 1
             if walked > WALK_LIMIT:
@@ -1758,6 +1823,7 @@ def job_facts(folder):
 def _fill_record(p, ts):
     """Add continuity, tasks and files to a project or construction item P, in place."""
     p['continuity'] = read_continuity(p['path']) if p['exists'] else None
+    p['brief'] = read_brief(p['path']) if p['exists'] else None
     p['tasks'] = {'open': len(ts), 'p1': sum(1 for t in ts if t['priority'] == 'P1'),
                   'lines': [{k: t[k] for k in ('id', 'priority', 'status', 'section', 'date', 'title', 'list')}
                             for t in ts[:TASK_LINES]]}
@@ -1779,6 +1845,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     dp = data_paths(layout, hq)
     name, projects_raw, _text = read_manifest(dp['manifest'])
     labels = project_labels(_text)
+    home_tabs = project_home_tabs(_text)
     name_source = 'manifest'
     if not name or name == STARTER_NAME:
         name, name_source = os.path.basename(business.rstrip(os.sep)) or business, 'folder'
@@ -1799,7 +1866,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
             continue
         projects.append({'id': page_id(path), 'name': pname, 'path': path, 'exists': os.path.isdir(path),
                          'has_job_json': os.path.isfile(os.path.join(path, 'job.json')),
-                         'label': labels.get(pname)})
+                         'label': labels.get(pname), 'home_tab': home_tabs.get(pname)})
 
     info, lists, reg = task_lists(dp['manifest'], dp['task_list'])
     by, total, untracked = tasks_by_project([p['name'] for p in projects], lists, reg)

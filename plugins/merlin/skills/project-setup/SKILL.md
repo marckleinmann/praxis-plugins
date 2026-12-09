@@ -490,6 +490,23 @@ when a name in it starts with `merlin-marketing@`.
      any message without the owner's yes.
    - **Operations.** Purpose: how the work runs day to day: suppliers,
      schedules, checklists, hiring. Client: internal.
+
+   Each starter project's `CONTINUITY.md` gets this Best next move, word for
+   word. Never write another one for a starter project:
+   - **Marketing.** "Open the Marketing tab in your Merlin home to see your
+     posts, calendar and photos. Then tell Claude in this folder what you
+     want to post this week." When the add-on is not installed, use:
+     "Tell Claude in this folder what you want to post this week."
+   - **Executive.** "Put your latest tax return, business registration and
+     insurance papers in this folder's knowledge/ folder. Then tell Claude:
+     "save and close"."
+   - **Operations.** "Write down the one weekly job you most want off your
+     plate, and tell Claude about it in this folder."
+
+   When the Merlin Marketing add-on is installed, the Marketing manifest entry
+   you show in Step 4 carries one more line under `path:`, `home: marketing`.
+   It puts an "Open the Marketing tab" button on the project's page in the
+   Merlin home, and a chat opened in the Marketing folder lands on that tab.
 6. **Image tools only in Marketing.** Only after Marketing was made in this
    run, and only when the add-on is installed:
    1. Run `python3 <scope> --project "<merlin-data>/Marketing"`. It reads,

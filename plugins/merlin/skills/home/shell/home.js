@@ -474,7 +474,8 @@
     return a.state === 'activated' || !!a.page;
   }
 
-  /* The add-on whose page lives in this project's folder, or null. */
+  /* The add-on whose page lives in this project's folder, else the lit add-on the project's
+     `home:` manifest line names (a Marketing project links to the Marketing tab), or null. */
   function dashboardOf(p) {
     var own = (HOME && HOME.home_pages) || {};
     var mine = (HOME && HOME.own_pages) || {};
@@ -483,7 +484,16 @@
       var o = mine[all[i].id] || own[all[i].id];
       if (all[i].page && o && o.project && p && o.project === p.id) return all[i];
     }
+    var tab = p && typeof p.home_tab === 'string' ? p.home_tab : '';
+    for (var j = 0; tab && j < all.length; j++) {
+      if (all[j].id === tab && lit(all[j])) return all[j];
+    }
     return null;
+  }
+
+  /* "Open the Marketing tab": the button that names the add-on's tab. */
+  function tabLabel(a) {
+    return 'Open the ' + (a.label || a.name || a.id) + ' tab';
   }
 
   /* The add-on's sample businesses: [{id, label, url}]. With no list from the server, its one
@@ -794,31 +804,67 @@
     var fo = $('#pfolder');
     fo.dataset.id = p.id || '';
     fo.hidden = !p.id;
-    var pd = $('#pdash');
-    if (pd) {
-      var dash = dashboardOf(p);
-      if (dash) { pd.href = '#' + dash.id; pd.hidden = false; } else { pd.removeAttribute('href'); pd.hidden = true; }
-    }
+    var dash = dashboardOf(p);
 
     var cards = $('#pcards');
     cards.textContent = '';
 
-    var nx = el('div', 'card');
+    /* What the project is for, from its brief.md (2026-12-09). */
+    var b = p.brief;
+    if (b && (b.purpose || b.does || b.not_for || b.rule)) {
+      var ov = el('div', 'card ov');
+      add(ov, el('div', 'lab', 'What this project is for'));
+      if (b.purpose) add(ov, el('p', 'ovp', plain(b.purpose)));
+      var dl = el('dl', 'ovl');
+      [['Use it for', b.does], ['Not for', b.not_for], ['Rule', b.rule]].forEach(function (r) {
+        if (r[1]) add(dl, el('dt', null, r[0]), el('dd', null, plain(r[1])));
+      });
+      if (dl.children.length) add(ov, dl);
+      add(ov, el('div', 'src', 'from brief.md'));
+      cards.appendChild(ov);
+    }
+
+    var nx = el('div', 'card nx');
     add(nx, el('div', 'lab', 'Next move'));
     if (c && c.next_move) add(nx, el('p', null, plain(c.next_move))).lastChild.style.margin = '0';
     else add(nx, el('p', 'saved none', 'No next move saved yet. To add one, tell Claude: "save and close".'));
+    if (dash) {
+      var go = el('a', 'nextbtn', tabLabel(dash) + ' \u2192');
+      go.href = '#' + dash.id;
+      add(nx, go);
+    }
     var days = updatedDays(p);
     add(nx, el('div', 'src', 'from CONTINUITY.md' + (days != null ? ' · ' + ago(days) + ' (' + fmtShort(c.updated.date) + ')' : '')));
     cards.appendChild(nx);
 
-    var dec = listCard('Recent decisions');
+    /* A new project: one Getting started list in place of five empty boxes. Each box comes
+       back as soon as anything is saved in it. */
+    var fl = p.files || {};
+    var t = p.tasks || { open: 0, lines: [] };
     var ds = (c && c.decisions) || [];
+    var none = function (f) { return !f || !f.count; };
+    if (p.exists !== false && !ds.length && !t.open && none(fl.outputs) && none(fl.meetings) && none(fl.updates)) {
+      var gs = el('div', 'card gs');
+      add(gs, el('div', 'lab', 'Getting started · tell Claude'));
+      var ol = el('ol', 'gsl');
+      [['save and close', 'saves decisions and a session log'], ['add a task', 'puts a task on this project'],
+       ['dissect this meeting', 'after a call, lists every ask'], ['save this to the project', 'keeps a finished file here']]
+        .forEach(function (r) {
+          var li = el('li');
+          add(li, el('b', null, '"' + r[0] + '"'), document.createTextNode(' '), el('span', null, r[1]));
+          ol.appendChild(li);
+        });
+      add(gs, ol, el('div', 'src', 'shows until anything is saved in this project'));
+      cards.appendChild(gs);
+      return;
+    }
+
+    var dec = listCard('Recent decisions');
     if (!ds.length) dec.list.appendChild(noneRow('No decisions saved yet. To add one, tell Claude: "save and close".'));
     else ds.forEach(function (d) { dec.list.appendChild(dated(plain(d))); });
     dec.src('from CONTINUITY.md');
     cards.appendChild(dec.card);
 
-    var t = p.tasks || { open: 0, lines: [] };
     var tk = listCard('Open tasks', t.open);
     /* Each row is the priority and what the task is, nothing more. Priority 1 first, tasks
        with no priority last; within a priority the list's own order stays. */
@@ -839,7 +885,6 @@
     tk.src('from ' + listFile);
     cards.appendChild(tk.card);
 
-    var fl = p.files || {};
     cards.appendChild(fileCard('Latest files', fl.outputs, 'outputs/', 'No files saved yet. To add one, tell Claude: "save this to the project".', true));
     cards.appendChild(fileCard('Meetings', fl.meetings, 'knowledge/meetings/', 'No meetings saved yet. To add one, tell Claude: "dissect this meeting".', true));
     cards.appendChild(fileCard('Session log', fl.updates, 'updates/', 'No sessions saved yet. To add one, tell Claude: "save and close".', false));

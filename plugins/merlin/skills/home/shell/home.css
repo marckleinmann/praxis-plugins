@@ -371,3 +371,21 @@ html[data-mode="light"] .nl .drn{color:#fff}
 .drbar .ghost{min-width:32px;justify-content:center}
 .drbar .ghost:disabled{opacity:.35}
 @media (max-width:820px){.dwbody{grid-template-columns:1fr}.dwinfo{max-height:30vh}}
+
+/* ---------- project page: overview, next move, getting started (2026-12-09) ---------- */
+.card.ov{border-radius:16px;background:radial-gradient(120% 90% at 100% 0%,var(--app-where-wash),transparent 60%),radial-gradient(80% 70% at 0% 100%,rgba(185,232,75,.10),transparent 60%),var(--app-surface)}
+.ovp{font:italic 500 25px/1.25 var(--moment);letter-spacing:-.01em;margin:0;color:var(--app-ink);overflow-wrap:anywhere}
+.ovl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13.5px}
+.ovl dt{font:500 10px/1.9 var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--app-faint)}
+.ovl dd{margin:0;color:var(--app-muted);overflow-wrap:anywhere}
+.card.nx{border:1.5px solid transparent;background:linear-gradient(var(--app-surface),var(--app-surface)) padding-box,linear-gradient(135deg,var(--app-act),var(--app-where)) border-box}
+.nextbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;font:600 13px/1 var(--ui);color:var(--app-ink);text-decoration:none;cursor:pointer;
+  border:1.5px solid transparent;background:linear-gradient(var(--app-raised),var(--app-raised)) padding-box,linear-gradient(135deg,var(--app-act),var(--app-where)) border-box;box-shadow:0 4px 14px -6px rgba(47,91,183,.45)}
+.nextbtn:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
+.gsl{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.gsl b{font-weight:600}
+.gsl span{color:var(--app-muted)}
+.card.ov,.card.nx,.card.gs{grid-column:1/-1}
+/* Light mode keeps the lime half of the next-move edge, as approved on 2026-12-09. */
+html[data-mode="light"] .card.nx{background:linear-gradient(var(--app-surface),var(--app-surface)) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
+html[data-mode="light"] .nextbtn{background:linear-gradient(#f6fbe9,#f6fbe9) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
