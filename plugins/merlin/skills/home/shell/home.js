@@ -2905,6 +2905,47 @@
     fetch('data.json', { cache: 'no-store', credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('data'); return r.json(); })
       .then(start, failed);
+    watchVersion();
+  }
+
+  /* New layout notice. The page remembers the shell-version.json hash it loaded with, checks
+     it again every 5 minutes and whenever the tab comes back into view, and shows a bar when
+     it changes. It never reloads by itself: a click reloads, and the #hash keeps the tab. */
+  function watchVersion() {
+    var first = null, shown = false, last = 0;
+    function check() {
+      if (shown) return;
+      last = Date.now();
+      fetch('shell-version.json', { cache: 'no-store', credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || typeof j.v !== 'string') return;
+          if (first === null) { first = j.v; return; }
+          if (j.v !== first) showBar();
+        }, function () { /* server restarting or gone: try again next time */ });
+    }
+    function showBar() {
+      shown = true;
+      var bar = document.createElement('div');
+      bar.className = 'newver';
+      bar.setAttribute('role', 'status');
+      var msg = document.createElement('span');
+      msg.textContent = 'A new version of your Merlin home is ready.';
+      var go = document.createElement('button');
+      go.className = 'btn';
+      go.type = 'button';
+      go.textContent = 'Refresh';
+      go.addEventListener('click', function () { location.reload(); });
+      bar.appendChild(msg);
+      bar.appendChild(go);
+      document.body.appendChild(bar);
+      requestAnimationFrame(function () { bar.classList.add('on'); });
+    }
+    check();
+    setInterval(check, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && Date.now() - last > 15000) check();
+    });
   }
 
   wire();

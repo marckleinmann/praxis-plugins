@@ -233,6 +233,9 @@ html[data-rail="closed"] .rail .cl-co .nm{display:none}
 .toast{position:fixed;z-index:60;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 14px;border-radius:10px;background:var(--app-raised);border:1px solid var(--app-rule);
   box-shadow:var(--elev);font-size:12.5px;max-width:min(92vw,460px);transition:.2s}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.newver{position:fixed;z-index:70;left:50%;top:14px;transform:translate(-50%,-12px);opacity:0;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:10px;
+  background:var(--app-raised);border:1px solid var(--app-where);box-shadow:var(--elev);font-size:13px;color:var(--app-ink);max-width:min(92vw,520px);transition:.2s}
+.newver.on{opacity:1;transform:translate(-50%,0)}
 footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--app-rule-soft)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 

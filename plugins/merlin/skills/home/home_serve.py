@@ -18,6 +18,9 @@ What it answers, and nothing else:
   /h/<id>/<shell file>       the page's own files: home.css, home.js, fonts.css, framed.js,
                              fonts-OFL.txt and the two logo files, and nothing else
   /h/<id>/data.json          the page's data, read from the business folder on every request
+  /h/<id>/shell-version.json {"v": <16 hex>}: SHA-256 over this server's version and the bytes
+                             of every shell file, read on each request. An open home checks it
+                             every few minutes and offers a refresh when it changes.
   /h/<id>/samples/<add-on>/<path>
                              a file inside that add-on's folder under addons/samples/
   /h/<id>/page/<add-on>/<file name>
@@ -1325,6 +1328,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.data(fid, business)
         if parts == ["drafts.json"]:
             return self.drafts_list(fid, business)
+        if parts == ["shell-version.json"]:
+            return self.shell_version()
         if parts[0] == "draft":
             return self.draft_read(parts, business)
         if len(parts) >= 3 and parts[0] == "samples":
@@ -1354,6 +1359,23 @@ class Handler(BaseHTTPRequestHandler):
         extra.update(extra_headers or {})
         ctype = TYPES.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
         self.answer(200, body, ctype, extra=extra)
+
+    def shell_version(self):
+        """/h/<id>/shell-version.json: one hash over the server's version and every shell file,
+        so an open page can tell a new layout from the one it loaded."""
+        if self.cross_site():
+            return self.refuse(403, "forbidden")
+        h = hashlib.sha256(str(self.server.version).encode("utf-8"))
+        for name in SHELL_FILES:
+            h.update(b"\0" + name.encode("utf-8") + b"\0")
+            path = file_inside(shell_dir(), [name])
+            try:
+                with open(path, "rb") as fh:
+                    h.update(fh.read())
+            except (OSError, TypeError):
+                h.update(b"missing")
+        body = json.dumps({"v": h.hexdigest()[:16]}).encode("utf-8")
+        return self.answer(200, body, "application/json; charset=utf-8")
 
     def shell_file(self, name):
         if self.framed_from_elsewhere():
