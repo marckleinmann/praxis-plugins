@@ -2,13 +2,16 @@
 
 Python standard library only. Runs on Windows and Mac, Python 3.8 or later. home_serve.py loads
 it by its path (importlib), as it loads home_data.py and home_posts.py. Run by itself, it is the
-command a session uses to put something in front of the person in a popover in the home, over the
-page it belongs to (drafts-popover 2026-12-09):
+command a session uses to put something in front of the person in the drafts window in the home, over the
+page it belongs to (drafts-popover 2026-12-09, drafts-modal 2026-12-09):
 
     python3 home_drafts.py add "<project folder>" --kind image|video|page --file <path>
                               [--file <path> ...] --title "<words>"
                               [--client "<linked entry name>"] [--draft-of <add-on id>]
-                              [--group <id>]
+                              [--group <id>] [--session "<session title>"]
+    python3 home_drafts.py add "<project folder>" --kind email|text --file <draft .md>
+                              --url http://127.0.0.1:<port>/ --title "<words>"
+                              [--session "<session title>"]
     python3 home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved
     python3 home_drafts.py list "<any folder in the business folder>"
 
@@ -19,11 +22,18 @@ address the merlin:home skill's address command prints, and opens it in the brow
 A draft is one JSON record per thing shown for approval, in
 <project folder>/outputs/drafts/<draft id>.json:
 
-    {"id": "<draft id, the file's own name>", "title": "<words>", "kind": "image"|"video"|"page",
+    {"id": "<draft id, the file's own name>", "title": "<words>",
+     "kind": "image"|"video"|"page"|"email"|"text",
      "files": ["<full path>", ...], "client": "<linked entry name>" (optional),
      "draft_of": "<add-on id>" (page drafts, optional), "made": "<ISO time>",
      "status": "draft"|"approved"|"not-approved"|"not-picked", "note": "<words>" (optional),
-     "group": "<group id>" (optional)}
+     "group": "<group id>" (optional), "session": "<title of the session to answer in>" (optional),
+     "url": "http://127.0.0.1:<port>/" (email and text drafts: the live preview that edits it)}
+
+An email or text draft names one .md draft file and the address of the preview that edits it
+(send-email's preview-server.mjs, draft-text's text-preview-server.mjs). The home shows that
+preview in its drafts window; when the preview has stopped, the home shows the .md read-only
+(drafts-modal 2026-12-09).
 
 Options for one decision share a group (`add --group <id>`). When one of them is approved with
 `status ... approved`, every other draft of that group in the same project that is still a draft
@@ -49,7 +59,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DRAFTS_DIR = ("outputs", "drafts")
 DRAFT_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,79}\Z")
 ADDON_ID = re.compile(r"\A[a-z][a-z0-9-]{0,39}\Z")
-KINDS = ("image", "video", "page")
+KINDS = ("image", "video", "page", "email", "text")
+LIVE_KINDS = ("email", "text")   # shown through a live preview on this computer
+PREVIEW_URL = re.compile(r"\Ahttp://127\.0\.0\.1:([0-9]{2,5})/\Z")
+SESSION_MAX = 80
+MD_LIMIT = 1024 * 1024   # bytes: the most an email or text draft .md may hold
 STATUSES = ("draft", "approved", "not-approved", "not-picked")
 GROUP_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,59}\Z")
 MAX_RECORDS = 400
@@ -137,7 +151,10 @@ def clean(doc, stem):
     if not isinstance(files, list) or not files or len(files) > MAX_FILES \
             or any(not isinstance(f, str) for f in files):
         return None
-    if kind == "page" and len(files) != 1:
+    if kind in ("page",) + LIVE_KINDS and len(files) != 1:
+        return None
+    url = doc.get("url") if isinstance(doc.get("url"), str) and preview_port(doc["url"]) else None
+    if kind in LIVE_KINDS and not url:
         return None
     title = _text(doc.get("title"), TITLE_MAX) or did
     status = doc.get("status") if doc.get("status") in STATUSES else "draft"
@@ -146,7 +163,17 @@ def clean(doc, stem):
     made = _text(doc.get("made"), 40)
     group = doc.get("group") if isinstance(doc.get("group"), str) and GROUP_ID.match(doc["group"]) else None
     return {"group": group, "id": did, "kind": kind, "files": list(files), "title": title, "status": status,
-            "client": client, "draft_of": draft_of, "made": made, "note": _text(doc.get("note"), NOTE_MAX)}
+            "client": client, "draft_of": draft_of, "made": made, "note": _text(doc.get("note"), NOTE_MAX),
+            "session": _text(doc.get("session"), SESSION_MAX) or None, "url": url if kind in LIVE_KINDS else None}
+
+
+def preview_port(url):
+    """The port of a live preview address http://127.0.0.1:<port>/, or None."""
+    m = PREVIEW_URL.match(url or "")
+    if not m:
+        return None
+    port = int(m.group(1))
+    return port if 1024 <= port <= 65535 else None
 
 
 def file_check(rec, n, biz, hd, hp):
@@ -157,6 +184,9 @@ def file_check(rec, n, biz, hd, hp):
     if rec["kind"] == "page":
         found = hp.checked_file(path, biz, (".html", ".htm"), hd.PAGE_LIMIT)
         return (found[0], found[1], "text/html") if found else None
+    if rec["kind"] in LIVE_KINDS:
+        found = hp.checked_file(path, biz, (".md",), MD_LIMIT)
+        return (found[0], found[1], "text/markdown") if found else None
     exts = hp.IMAGE_TYPES if rec["kind"] == "image" else hp.VIDEO_TYPES
     found = hp.checked_file(path, biz, tuple(exts), MEDIA_LIMIT)
     if not found:
@@ -221,10 +251,13 @@ def public(rec, biz, fid, quote, hd=None, hp=None):
         ok = file_check(rec, n, biz, hd, hp)
         items.append({"n": n, "name": os.path.basename(rec["files"][n])[:120], "ok": bool(ok),
                       "type": ok[2] if ok else None,
-                      "url": (base + ("/page" if rec["kind"] == "page" else "/media/%d" % n)) if ok else None})
+                      "url": (base + ("/page" if rec["kind"] == "page" else "/view" if rec["kind"] in LIVE_KINDS
+                                      else "/media/%d" % n)) if ok else None})
     return {"project": rec["project"], "id": rec["id"], "kind": rec["kind"], "title": rec["title"],
             "status": rec["status"], "client": rec["client"], "draft_of": rec["draft_of"], "group": rec["group"],
-            "made": rec["made"], "note": rec["note"], "files": items}
+            "made": rec["made"], "note": rec["note"], "files": items,
+            "session": rec.get("session"), "preview": rec.get("url"),
+            "alive": (base + "/alive") if rec["kind"] in LIVE_KINDS else None}
 
 
 # ---------------------------------------------------------------- the command
@@ -280,7 +313,7 @@ def cmd_add(folder, opts, now=None):
     pname, pfolder = proj
     kind = opts.get("kind")
     if kind not in KINDS:
-        raise SystemExit("Merlin drafts: --kind must be image, video or page.")
+        raise SystemExit("Merlin drafts: --kind must be image, video, page, email or text.")
     title = _text(opts.get("title"), TITLE_MAX)
     if not title:
         raise SystemExit("Merlin drafts: --title is needed.")
@@ -289,6 +322,14 @@ def cmd_add(folder, opts, now=None):
         raise SystemExit("Merlin drafts: at least one --file is needed.")
     if kind == "page" and len(files) != 1:
         raise SystemExit("Merlin drafts: a page draft names exactly one .html file.")
+    if kind in LIVE_KINDS:
+        if len(files) != 1:
+            raise SystemExit("Merlin drafts: an %s draft names exactly one .md draft file." % kind)
+        if not preview_port(opts.get("url")):
+            raise SystemExit("Merlin drafts: an %s draft needs --url, the preview's address, such as "
+                             "http://127.0.0.1:5604/." % kind)
+    elif opts.get("url"):
+        raise SystemExit("Merlin drafts: --url is only for email and text drafts.")
     rec = {"id": "x", "kind": kind, "files": files}
     for n in range(len(files)):
         if not file_check(rec, n, hp._real(biz), hd, hp):
@@ -296,7 +337,7 @@ def cmd_add(folder, opts, now=None):
                              "folder, not hidden, not a link, and not too large." % (files[n], {
                                  "image": "picture (.jpg, .jpeg, .png or .webp)",
                                  "video": "video (.mp4, .m4v, .mov or .webm)",
-                                 "page": ".html"}[kind]))
+                                 "page": ".html", "email": ".md draft", "text": ".md draft"}[kind]))
     out_dir = os.path.join(pfolder, *DRAFTS_DIR)
     os.makedirs(out_dir, exist_ok=True)
     when = now or datetime.datetime.now().astimezone()
@@ -315,6 +356,10 @@ def cmd_add(folder, opts, now=None):
         doc["draft_of"] = opts["draft_of"]
     if opts.get("note"):
         doc["note"] = _text(opts["note"], NOTE_MAX)
+    if opts.get("session"):
+        doc["session"] = _text(opts["session"], SESSION_MAX)
+    if kind in LIVE_KINDS:
+        doc["url"] = opts["url"]
     if opts.get("group"):
         if not GROUP_ID.match(opts["group"]):
             raise SystemExit("Merlin drafts: --group must be short lower-case words joined by dashes, such as ad-01-options.")
@@ -367,7 +412,8 @@ def cmd_status(folder, did, status):
 
 def parse(argv):
     opts, files, pos, i = {}, [], [], 0
-    flags = {"--group": "group", "--kind": "kind", "--title": "title", "--client": "client", "--draft-of": "draft_of", "--note": "note"}
+    flags = {"--group": "group", "--kind": "kind", "--title": "title", "--client": "client", "--draft-of": "draft_of", "--note": "note",
+             "--session": "session", "--url": "url"}
     while i < len(argv):
         a = argv[i]
         if a == "--file" and i + 1 < len(argv):
@@ -384,7 +430,10 @@ def parse(argv):
 
 
 USAGE = ('usage: home_drafts.py add "<project folder>" --kind image|video|page --file <path> [--file <path>] '
-         '--title "<words>" [--client "<name>"] [--draft-of <add-on id>] [--group <id>] [--note "<words>"]\n'
+         '--title "<words>" [--client "<name>"] [--draft-of <add-on id>] [--group <id>] [--note "<words>"] '
+         '[--session "<session title>"]\n'
+         '       home_drafts.py add "<project folder>" --kind email|text --file <draft .md> '
+         '--url http://127.0.0.1:<port>/ --title "<words>" [--session "<session title>"]\n'
          '       home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved\n'
          '       home_drafts.py list "<folder>"')
 

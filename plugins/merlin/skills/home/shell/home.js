@@ -2351,7 +2351,13 @@
      in the frame under the draft bar, keyed as the page it drafts so its photos load the same way.
      The page only shows: approval happens in the chat, and the session records it. */
   var dr = { list: [], view: [], filt: 'draft', who: '', cur: null, n: 0, box: null, seq: 0, opener: null };
-  var DR_KIND = { image: 'Picture', video: 'Video', page: 'Page' };
+  var DR_KIND = { image: 'Picture', video: 'Video', page: 'Page', email: 'Email', text: 'Text' };
+  /* drafts-modal 2026-12-09: one modal per project for every kind. Email and text drafts
+     show their live preview (send-email, draft-text) and, once it has stopped, the draft read only.
+     Clicking outside and Esc do nothing; – and ✕ put it away as a chip on that project's page,
+     remembered per project in this browser. */
+  var DR_LIVE = { email: true, text: true };
+  var DR_PREVIEW = /^http:\/\/127\.0\.0\.1:[0-9]{2,5}\/$/;
   if (!ICONS.play) ICONS.play = '<path d="M8 5v14l11-7z"/>';
   var DR_STATUS = { draft: 'Draft', approved: 'Approved', 'not-approved': 'Not approved', 'not-picked': 'Not picked' };
 
@@ -2359,7 +2365,31 @@
     var base = pvHere() + 'draft/';
     return d && typeof d.project === 'string' && typeof d.id === 'string' && DR_KIND[d.kind] &&
       typeof d.title === 'string' && Array.isArray(d.files) && DR_STATUS[d.status] &&
-      d.files.every(function (f) { return f && (f.url === null || (typeof f.url === 'string' && f.url.indexOf(base) === 0)); });
+      d.files.every(function (f) { return f && (f.url === null || (typeof f.url === 'string' && f.url.indexOf(base) === 0)); }) &&
+      (!DR_LIVE[d.kind] || (typeof d.preview === 'string' && DR_PREVIEW.test(d.preview) &&
+        typeof d.alive === 'string' && d.alive.indexOf(base) === 0)) &&
+      (d.session === undefined || d.session === null || typeof d.session === 'string');
+  }
+
+  /* The per-project state: { "<project>": { id: "<draft id>", min: true|false } }. */
+  function drStoreKey() { return 'merlin-home-drafts|' + pvHere(); }
+  function drState() {
+    try {
+      var o = JSON.parse(window.localStorage.getItem(drStoreKey()) || '{}');
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    } catch (e) { return {}; }
+  }
+  function drSave(project, v) {
+    var o = drState();
+    if (v) o[project] = v; else delete o[project];
+    try { window.localStorage.setItem(drStoreKey(), JSON.stringify(o)); } catch (e) { /* private mode: no memory */ }
+  }
+  function drWaiting(project) {
+    return dr.list.filter(function (x) { return x.status === 'draft' && x.project === project; });
+  }
+  /* The waiting drafts that open over the same page as D: its project and its client. */
+  function drSameAs(d) {
+    return drWaiting(d.project).filter(function (x) { return (x.client || '') === (d.client || ''); });
   }
 
   function drWhoOf(d) { return d.client || d.project; }
@@ -2415,20 +2445,24 @@
     prev.id = 'dwPrev';
     var next = pvBtn('pv-ic', 'Next draft', '›');
     next.id = 'dwNext';
-    var close = pvBtn('pv-ic', 'Close', '✕');
+    var min = pvBtn('pv-ic', 'Put away', '–');
+    min.id = 'dwMin';
+    var close = pvBtn('pv-ic', 'Put away', '✕');
     close.id = 'dwClose';
-    var top = add(el('div', 'pv-top'), head, tag, el('span', 'pv-sp'), cnt, prev, next, close);
+    var top = add(el('div', 'pv-top'), head, tag, el('span', 'pv-sp'), cnt, prev, next, min, close);
     var stage = el('div', 'dwstage');
     stage.id = 'dwStage';
     var info = el('div', 'dwinfo');
     info.id = 'dwInfo';
     var body = add(el('div', 'pv-body dwbody'), stage, info);
-    var hint = el('div', 'dwhint', 'Answer in the chat to approve it or ask for changes. ‹ › move to the next draft. Esc closes.');
+    var hint = el('div', 'dwhint');
+    hint.id = 'dwHint';
     add(win, top, body, hint);
     add(box, scrim, win);
     document.body.appendChild(box);
-    scrim.addEventListener('click', function () { drCloseWin(); });
-    close.addEventListener('click', function () { drCloseWin(); });
+    /* clicking outside does nothing: only – and ✕ put the draft away */
+    min.addEventListener('click', function () { drMinimize(); });
+    close.addEventListener('click', function () { drMinimize(); });
     prev.addEventListener('click', function () { drStep(-1); });
     next.addEventListener('click', function () { drStep(1); });
     win.addEventListener('keydown', function (e) {
@@ -2472,13 +2506,18 @@
     $('#dwNext').disabled = drPlace() < 0 || drPlace() >= dr.view.length - 1;
     var stage = $('#dwStage');
     dr.pageKey = null;
-    box.classList.toggle('dwpg', d.kind === 'page');
+    box.classList.toggle('dwpg', d.kind === 'page' || d.kind === 'email');
+    box.classList.toggle('dwtx', d.kind === 'text');
+    box.classList.toggle('dwlv', !!DR_LIVE[d.kind]);
+    drSave(d.project, { id: d.id, min: false });
+    drHint(d, false);
     var old = stage.querySelector('video');
     if (old && old.pause) { try { old.pause(); } catch (e) { /* gone */ } }
     stage.textContent = '';
     if (dr.n >= d.files.length) dr.n = 0;
     var f = d.files[dr.n];
     if (!f || !f.url) add(stage, add(el('div', 'pv-empty'), el('b', null, 'This file is no longer there'), el('span', null, f ? f.name : '')));
+    else if (DR_LIVE[d.kind]) drLive(stage, d, f);
     else if (d.kind === 'page') {
       var fr = el('iframe', 'dwpage');
       fr.title = d.title;
@@ -2514,12 +2553,103 @@
     var info = $('#dwInfo');
     info.textContent = '';
     add(info, drInfoBox('For', drWhoOf(d) + (d.client && d.client !== d.project ? ' (' + d.project + ')' : '')),
+      d.session ? drInfoBox('Answer in', d.session) : null,
       drInfoBox('Made', drWhen(d.made) || '—'),
       drInfoBox(d.files.length > 1 ? 'Files' : 'File', d.files.map(function (x) { return x.name; }).join(', ')),
       d.note ? drInfoBox('Note', d.note) : null);
     box.hidden = false;
     box.classList.remove('off');
     setTimeout(function () { if (dr.box && !dr.box.hidden) dr.box.classList.add('on'); }, 10);
+  }
+
+  /* The footer: where to answer, and what the window does. EDITABLE once a live preview answers. */
+  function drHint(d, editable) {
+    var hint = $('#dwHint');
+    hint.textContent = '';
+    add(hint, 'To approve it or ask for changes, answer in ', el('b', null, d.session ? d.session : 'the chat'),
+      '. ' + (editable ? 'Click any text to change it; it saves as you go. ' : '') +
+      (dr.view.length > 1 ? '‹ › move to the next draft. ' : '') + '– puts it away.');
+  }
+
+  /* An email or text draft: its live preview when it answers, else the draft read only. */
+  function drLive(stage, d, f) {
+    var wait = add(el('div', 'pv-empty'), el('b', null, 'Opening the preview…'));
+    var tok = dr.liveTok = {};
+    stage.appendChild(wait);
+    fetchFor(d.alive, PV_TIMEOUT, function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return !!(j && j.alive === true); }, function () { return false; })
+      .then(function (alive) {
+        if (dr.cur !== d || dr.liveTok !== tok) return;
+        wait.remove();
+        var fr = el('iframe', 'dwpage dwlive');
+        fr.title = d.title;
+        /* no sandbox attribute: the Claude browser pane leaves a frame with one blank */
+        if (!alive) {
+          stage.appendChild(add(el('div', 'dwclosed'), 'Editing is closed. Ask ',
+            el('b', null, d.session || 'Claude'), ' to reopen it.'));
+          fr.src = f.url;
+        } else { fr.src = d.preview; drHint(d, true); }
+        stage.appendChild(fr);
+      });
+  }
+
+  /* – and ✕: the draft goes away as a chip on its project's page, and stays there. */
+  function drMinimize() {
+    if (!dr.cur) return drCloseWin();
+    var d = dr.cur;
+    drSave(d.project, { id: d.id, min: true });
+    drCloseWin();
+    drChip();
+  }
+
+  /* Leaving the page while a draft is open keeps it as a chip for when the person comes back. */
+  function drAway() {
+    if (dr.box && !dr.box.hidden && dr.cur) drSave(dr.cur.project, { id: dr.cur.id, min: true });
+    drCloseWin(true);
+  }
+
+  function drOpenProject(project, id, view) {
+    view = view || drWaiting(project);
+    if (!view.length) { drSave(project, null); drChip(); return; }
+    var d = view[0];
+    for (var i = 0; i < view.length; i++) if (view[i].id === id) d = view[i];
+    dr.view = drSameAs(d);
+    if (dr.view.indexOf(d) < 0) dr.view = [d];
+    drOpenWin(d);
+    drChip();
+  }
+
+  /* The chip shows only on the page a project's drafts open over: the project's own page, or the
+     page behind one of its waiting drafts. Never on another project's page. */
+  function drChip() {
+    var old = $('#dwChip');
+    if (old) old.remove();
+    var st = drState(), names = Object.keys(st);
+    if (!names.length) return;
+    var here = location.hash;
+    drLoad().then(function (list) {
+      if (!list || location.hash !== here) return;
+      var o2 = $('#dwChip');
+      if (o2) o2.remove();
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i], s = st[name];
+        var waiting = drWaiting(name);
+        if (!waiting.length || !s || typeof s !== 'object') { drSave(name, null); continue; }
+        if (dr.box && !dr.box.hidden && dr.cur && dr.cur.project === name) continue;
+        if (!s.min) drSave(name, { id: s.id, min: true });
+        var p = findProject(name);
+        var mine = waiting.filter(function (x) { return drBackground(x) === here; });
+        if (!mine.length && p && here === '#project/' + encodeURIComponent(p.name)) mine = waiting;
+        if (!mine.length) continue;
+        var chip = pvBtn('dwchip', 'Show the drafts waiting for your yes', '');
+        chip.id = 'dwChip';
+        add(chip, el('b', null, mine.length + (mine.length === 1 ? ' draft' : ' drafts') + ' waiting'),
+          el('span', null, ' · ' + name), el('span', 'dwchip-up', ' ▲'));
+        chip.addEventListener('click', (function (n, id, m) { return function () { drOpenProject(n, id, m); }; })(name, s.id, mine));
+        document.body.appendChild(chip);
+        return;
+      }
+    });
   }
 
   function drOpenWin(d) {
@@ -2572,6 +2702,10 @@
   }
 
   function drBackground(d) {
+    if (d && DR_LIVE[d.kind]) {
+      var lp = findProject(d.project);
+      return lp ? '#project/' + encodeURIComponent(lp.name) : '#' + homeView();
+    }
     /* a client the draft names, or a shared folder tied to the draft's project (drafts-popover-linked 2026-12-09) */
     if (d) {
       for (var i = 0; i < LINKED.length; i++) {
@@ -2602,14 +2736,12 @@
     drLoad().then(function () {
       if (location.hash !== want) return;  /* moved on while it loaded */
       var d = drFind(project, id);
-      dr.wantFiles = true;
+      dr.wantFiles = !(d && DR_LIVE[d.kind]);
       history.replaceState(null, '', drBackground(d));
       route();
       dr.wantFiles = false;
       if (!d) { toast('That draft is no longer there.'); return; }
-      dr.view = dr.list.filter(function (x) {
-        return x.status === 'draft' && x.project === d.project && (x.client || '') === (d.client || '');
-      });
+      dr.view = drSameAs(d);
       if (dr.view.indexOf(d) < 0) dr.view = [d];
       drOpenWin(d);
     });
@@ -2650,8 +2782,9 @@
     var parts = raw.split('/');
     var v = parts[0];
     if (v === 'jobs') v = 'construction';
-    drCloseWin(true);
+    drAway();
     if (v === 'drafts') return drRoute(parts);
+    setTimeout(drChip, 0);
     var a = addonById(v);
     $$('[data-home]').forEach(function (h) { h.href = '#' + homeView(); });
     var cp = null;
@@ -2848,7 +2981,7 @@
       if (e.key !== 'Escape') return;
       closePop();
       if (pv.open) pvClose();
-      else if (dr.box && !dr.box.hidden) drCloseWin();
+      /* Esc leaves an open draft where it is (drafts-modal 2026-12-09) */
     });
     window.addEventListener('resize', function () { if (pv.open) pvFit(); });
 

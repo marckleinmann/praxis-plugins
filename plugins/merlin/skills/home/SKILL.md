@@ -78,29 +78,40 @@ add or change the line only when the person asks, after showing them the exact l
 ## Drafts waiting for your yes
 
 Anything a session shows the person for approval (a picture, a video, a draft of a dashboard
-page) opens in a popover in the home, over the page it belongs to, never on a local server of the
-session's own. A client's draft, or a draft of a project the manifest ties to a shared folder,
+page, an email, a text message) opens in the drafts window in the home, over the page it belongs
+to, never in a browser tab of its own. A client's draft, or a draft of a project the manifest ties to a shared folder,
 opens over that folder's marketing page on its Assets tab; a draft of the project holding the
 home's own Marketing page opens over that page's Assets tab; any other draft opens over its
-project's page. There is no list of drafts. The drafts command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
+project's page; an email or text draft opens over its project's page. Clicking outside the window
+or pressing Esc does nothing. – and ✕ put it away as a chip in the corner of that page only
+("2 drafts waiting · <project>"); the chip stays, also after a reload, until every draft of that
+page is answered. There is no list of drafts. The drafts command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
 
 1. Register it: `python3 -I -B "<drafts>" add "<project folder>" --kind image|video|page --file
    "<full path>" --title "<what it is, in plain words>"`. Add more `--file` for several pictures
    of one draft. A page draft names one `.html` file and `--draft-of marketing`. A draft for a
    client's shared page adds `--client "<the shared entry's name>"`, so its photos load the way
-   the published page's do. Options for one decision share `--group <short-id>`. Every file must
-   be inside the business folder. It prints the part of the address that opens the draft,
+   the published page's do. Options for one decision share `--group <short-id>`. Add
+   `--session "<this session's title>"` so the window says where to answer. Every file must
+   be inside the business folder.
+   An email or text draft: start its preview first (the send-email or draft-text skill says
+   how), then `add "<project folder>" --kind email|text --file "<the draft .md>" --url
+   http://127.0.0.1:<the preview's port>/ --title "<what it is>" --session "<this session's
+   title>"`. The window shows the live preview, where the person edits it. When the preview has
+   stopped, the window shows the draft read only and asks them to have you reopen it. It prints the part of the address that opens the draft,
    starting `#drafts/`.
 2. Open it: take the address from step 1 of "Open the home", replace everything from its `#`
    on with that `#drafts/` part, and open it in the browser pane.
-3. The picture still goes into the chat when you ask about it. The popover is the closer look,
-   not a replacement for the picture.
+3. The picture still goes into the chat when you ask about it. The drafts window is the closer
+   look, not a replacement for the picture.
 4. When the person answers, record it: `python3 -I -B "<drafts>" status "<project folder>"
    <draft id> approved|not-approved`. Approving one draft of a group takes the others in that
    group off the waiting list (they become "not picked").
 
 The command writes only in the project's own `outputs/drafts/` folder. The home only reads it.
-The popover writes nothing.
+The drafts window writes nothing and sends nothing: an email or text preview inside it saves the
+person's edits to the draft file, as it does in its own tab. Before any send, read the draft file
+again and show its final words in the chat.
 
 ## Turn it off or back on
 

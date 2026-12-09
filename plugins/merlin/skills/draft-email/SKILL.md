@@ -110,6 +110,15 @@ and edit, built from the user's own email template, and left as a draft. The use
    `[label](https://...)`, and lists written with `- ` or `1. `. The signature is not written
    into the file: the renderer adds it.
 
+   **Section headers never start with an emoji.** In the Praxis install, an email with
+   sections marks each header on its own line as `[icon:<key>] <title>`, for example
+   `[icon:update] 1. Update first`. The renderer draws a small Praxis icon beside the bold
+   title, and the plain-text part shows the title alone. Pick each key from `icons.json` in
+   the praxis plugin (`skills/send-email/renderer/icons.json`), whose `for` field says what
+   each icon is for. Put nothing else on the header line: a subject or a note goes on the next
+   line. A section with no fitting key gets no marker, only a `**bold**` title. Outside the
+   Praxis install, write headers as `**bold**` titles with no marker.
+
    In the Praxis install, add a `from:` line under `to:`, with the address the email goes
    out from, written `Name <address>`: the user's name and the address of the Gmail account
    the draft will go to, or the address an earlier draft in the same `emails/` folder used.
@@ -159,7 +168,14 @@ and edit, built from the user's own email template, and left as a draft. The use
 
       If 5604 is held by another session's draft, use 5605 and leave the other one alone. If it
       refuses the draft, tell the user why in plain words, fix the draft file and start it again.
-   2. Open `http://127.0.0.1:5604/` in the Claude browser pane.
+   2. Show it in the Merlin home's drafts window (drafts-modal 2026-12-09): register it with
+      `python3 -I -B "<plugin-root>/skills/home/home_drafts.py" add "<project folder>" --kind email
+      --file "<draft file>" --url http://127.0.0.1:5604/ --title "Email to <recipient>: <subject>"
+      --session "<this session's title>"` (the port the preview printed), and open the
+      `#drafts/` address it prints as the `merlin:home` skill's "Drafts waiting for your yes"
+      says. The email opens in a window over the project's page; the user edits it there. Where
+      the home is off, or the add command refuses, open `http://127.0.0.1:5604/` in the Claude
+      browser pane instead, as before.
    3. Expand the pane: call the app's show-pane tool (`mcp__ccd_view__show_pane`,
       `pane: "preview"`; load it with ToolSearch if it is deferred). Skip this where the tool
       does not exist. A pane popped out into its own window is left where it is.

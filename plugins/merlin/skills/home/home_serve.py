@@ -90,6 +90,14 @@ What it answers, and nothing else:
                              the one .html file a page draft names, at most PAGE_LIMIT bytes,
                              under PAGE_CSP like the page route; every answer, refusals included,
                              carries that header
+  /h/<id>/draft/<project>/<draft id>/view
+                             an email or text draft's .md, read only, as a plain page under
+                             PAGE_CSP: what the drafts window shows when the draft's live preview
+                             has stopped (drafts-modal 2026-12-09)
+  /h/<id>/draft/<project>/<draft id>/alive
+                             {"alive": true|false}: whether the email or text draft's live preview
+                             on 127.0.0.1 answers, asked from here because the home page may only
+                             fetch its own address. Refused like drafts.json. Read only
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -837,6 +845,53 @@ def home_posts():
     return _load_beside("home_posts.py", "merlin_home_posts", _HOME_POSTS)
 
 
+def preview_alive(port, timeout=1.0):
+    """True when a live draft preview answers GET / on 127.0.0.1:PORT with 200 within TIMEOUT."""
+    conn = http.client.HTTPConnection(HOST_LOOPBACK, port, timeout=timeout)
+    try:
+        conn.request("GET", "/", headers={"Host": "127.0.0.1:%d" % port})
+        return conn.getresponse().status == 200
+    except (OSError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
+HOST_LOOPBACK = "127.0.0.1"
+
+
+def _esc(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def draft_view_page(rec, text):
+    """An email or text draft's .md as a plain read-only page: its header lines, then its
+    paragraphs (a text draft's as one bubble each). Every character is escaped; no script."""
+    head, body = [], text.replace("\r\n", "\n")
+    if body.startswith("---\n"):
+        end = body.find("\n---", 4)
+        if end != -1:
+            for line in body[4:end].split("\n"):
+                k, sep, v = line.partition(":")
+                if sep and k.strip() and v.strip():
+                    head.append((k.strip(), v.strip().strip('"').strip("'")))
+            body = body[end + 4:].lstrip("\n")
+    keys = ("to", "cc", "subject", "phone", "via")
+    rows = "".join('<tr><th>%s</th><td>%s</td></tr>' % (_esc(k.capitalize()), _esc(v)[:300])
+                   for k, v in head if k.lower() in keys)
+    paras = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
+    cls = "bubble" if rec["kind"] == "text" else "para"
+    items = "".join('<p class="%s">%s</p>' % (cls, _esc(p).replace("\n", "<br>")) for p in paras[:200])
+    return ("<!doctype html><html><head><meta charset=\"utf-8\"><title>%s</title><style>"
+            "body{font:15px/1.55 -apple-system,system-ui,sans-serif;margin:0;padding:18px 22px;color:#222;background:#fff}"
+            "table{border-collapse:collapse;margin:0 0 14px;font-size:13.5px}th{text-align:left;color:#777;"
+            "font-weight:500;padding:2px 14px 2px 0}td{padding:2px 0}.para{margin:0 0 12px;white-space:normal}"
+            ".bubble{max-width:75%%;margin:0 0 8px auto;background:#0a84ff;color:#fff;padding:8px 12px;"
+            "border-radius:16px}hr{border:0;border-top:1px solid #e5e5e0;margin:0 0 14px}"
+            "</style></head><body>%s%s</body></html>"
+            % (_esc(rec["title"]), ("<table>%s</table><hr>" % rows) if rows else "", items)).encode("utf-8")
+
+
 def home_drafts():
     """home_drafts.py beside this file, loaded the same way: drafts waiting for approval."""
     return _load_beside("home_drafts.py", "merlin_home_drafts", _HOME_DRAFTS)
@@ -1197,7 +1252,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         # /h/<id>/draft/<project>/<draft id>/page: a page draft, under the same header
         dp = rest.split("/")
-        return len(dp) == 4 and dp[0] == "draft" and dp[3] == "page"
+        return len(dp) == 4 and dp[0] == "draft" and dp[3] in ("page", "view")
 
     def answer(self, code, body=b"", ctype="text/plain; charset=utf-8", extra=None):
         extra = dict(extra or {})
@@ -1603,6 +1658,32 @@ class Handler(BaseHTTPRequestHandler):
             if body is None:
                 return self.refuse(404, "not found")
             return self.answer(200, body, PAGE_TYPE)
+        if len(parts) == 4 and parts[3] == "view":
+            self.page_taken = True
+            if self.cross_site():
+                return self.refuse(403, "forbidden")
+            project, did = parts[1], parts[2]
+            if not hdr.DRAFT_ID.match(did):
+                return self.refuse(404, "not found")
+            hd, hp = home_data(), home_posts()
+            biz, rec = hdr.find(business, project, did, hd, hp)
+            found = hdr.file_check(rec, 0, biz, hd, hp) if rec and rec["kind"] in hdr.LIVE_KINDS else None
+            data = hp.read_checked(found[0], found[1], hdr.MD_LIMIT) if found else None
+            if data is None:
+                return self.refuse(404, "not found")
+            return self.answer(200, draft_view_page(rec, data.decode("utf-8", "replace")), PAGE_TYPE)
+        if len(parts) == 4 and parts[3] == "alive":
+            if site not in ("", "same-origin") or dest not in ("", "empty"):
+                return self.refuse(403, "forbidden")
+            project, did = parts[1], parts[2]
+            if not hdr.DRAFT_ID.match(did):
+                return self.refuse(404, "not found")
+            hd, hp = home_data(), home_posts()
+            _biz, rec = hdr.find(business, project, did, hd, hp)
+            port = hdr.preview_port(rec["url"]) if rec and rec["kind"] in hdr.LIVE_KINDS else None
+            if not port:
+                return self.refuse(404, "not found")
+            return self.json_answer(200, {"alive": preview_alive(port)})
         if len(parts) == 5 and parts[3] == "media":
             if site not in ("", "same-origin") or dest not in ("", "empty", "image", "video", "audio"):
                 return self.refuse(403, "forbidden")
@@ -1611,7 +1692,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.refuse(404, "not found")
             hd, hp = home_data(), home_posts()
             biz, rec = hdr.find(business, project, did, hd, hp)
-            if not rec or rec["kind"] == "page":
+            if not rec or rec["kind"] not in ("image", "video"):
                 return self.refuse(404, "not found")
             return self.stream_media(hdr.file_check(rec, int(n), biz, hd, hp))
         return self.refuse(404, "not found")
