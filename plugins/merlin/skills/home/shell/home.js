@@ -1057,6 +1057,7 @@
     }).map(function (e) {
       return {
         id: e.id, name: e.name, via: typeof e.via === 'string' && e.via ? e.via : null,
+        project: typeof e.project === 'string' && e.project && e.project.length <= 120 ? e.project : null,
         modules: (Array.isArray(e.modules) ? e.modules : []).filter(function (m) {
           return m && typeof m.id === 'string' && typeof m.url === 'string' && m.url.indexOf('/h/') === 0;
         }).map(function (m) {
@@ -1278,8 +1279,14 @@
     return u.href;
   }
 
+  /* The frame still shows the page that asked: the main frame, or a page draft in the popover. */
+  function frameLive(f, key) {
+    if ($('#framewrap iframe') === f && state.frameKey === key) return true;
+    return !!(dr.pageKey && dr.pageKey === key && dr.box && !dr.box.hidden && dr.box.querySelector('iframe.dwpage') === f);
+  }
+
   function mediaAnswer(f, frameKey, id, answer) {
-    if ($('#framewrap iframe') !== f || state.frameKey !== frameKey || !f.contentWindow) return;
+    if (!frameLive(f, frameKey) || !f.contentWindow) return;
     var msg = { type: 'merlin-media', v: 1, id: id, ok: !!answer };
     if (answer) { msg.contentType = answer.type; msg.bytes = answer.bytes; }
     try { f.contentWindow.postMessage(msg, '*', answer ? [answer.bytes] : []); } catch (e) { /* frame gone */ }
@@ -1293,7 +1300,7 @@
       }
       if (at < 0) return;
       var job = media.waiting.splice(at, 1)[0];
-      if ($('#framewrap iframe') !== job.f || state.frameKey !== job.key) continue;  /* left that page */
+      if (!frameLive(job.f, job.key)) continue;  /* left that page */
       media.running++;
       if (job.video) media.video++;
       (function (job) {
@@ -1316,13 +1323,13 @@
     }
   }
 
-  function mediaRequest(f, eid, d) {
-    var id = d.id;
+  function mediaRequest(f, eid, d, fkey) {
+    var id = d.id, key = fkey || state.frameKey;
     if (!((typeof id === 'number' && isFinite(id)) || (typeof id === 'string' && id.length <= 64))) return;
     var url = mediaAddress(eid, d.path);
-    if (!url) return mediaAnswer(f, state.frameKey, id, null);
-    if (media.waiting.length >= MEDIA_WAIT) return mediaAnswer(f, state.frameKey, id, null);
-    media.waiting.push({ f: f, key: state.frameKey, id: id, url: url, video: isVideo(d.path) });
+    if (!url) return mediaAnswer(f, key, id, null);
+    if (media.waiting.length >= MEDIA_WAIT) return mediaAnswer(f, key, id, null);
+    media.waiting.push({ f: f, key: key, id: id, url: url, video: isVideo(d.path) });
     mediaNext();
   }
 
@@ -1410,6 +1417,8 @@
   /* A shared page asks to show another page of its own entry (section 8 at the top), or asks for
      a photo (section 9). */
   function onFrameMessage(e) {
+    var pf = dr.box && !dr.box.hidden ? dr.box.querySelector('iframe.dwpage') : null;
+    if (pf && pf.contentWindow && e.source === pf.contentWindow) return drFrameMessage(pf, e);
     var f = $('#framewrap iframe');
     if (!f || !f.contentWindow) return;
     var d0 = e.data;
@@ -2322,6 +2331,13 @@
 
   /* ---------------------------------------------------------------- router */
 
+  function pageOnFiles(a) {
+    var c = {};
+    Object.keys(a).forEach(function (k) { c[k] = a[k]; });
+    c.page = String(a.page).split('#')[0] + '#files';
+    return c;
+  }
+
   function pageOnCalendar(a) {
     var c = {};
     Object.keys(a).forEach(function (k) { c[k] = a[k]; });
@@ -2329,7 +2345,7 @@
     return c;
   }
 
-  /* ---------------------------------------------------------------- drafts (draft-previewer 2026-12-08)
+  /* ---------------------------------------------------------------- drafts (draft-previewer 2026-12-08, drafts-popover 2026-12-09)
      #drafts lists the drafts home_drafts.py registered, read fresh from drafts.json on every visit.
      #drafts/<project>/<draft id> opens one: a picture or video in a window over the list, a page draft
      in the frame under the draft bar, keyed as the page it drafts so its photos load the same way.
@@ -2348,8 +2364,6 @@
 
   function drWhoOf(d) { return d.client || d.project; }
 
-  function drHash(d) { return '#drafts/' + encodeURIComponent(d.project) + '/' + encodeURIComponent(d.id); }
-
   function drWhen(s) {
     var t = Date.parse(s || '');
     if (!isFinite(t)) return '';
@@ -2361,12 +2375,6 @@
     return MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + ', ' + hm;
   }
 
-  function drCount() {
-    var n = typeof DATA.drafts_waiting === 'number' ? DATA.drafts_waiting : 0;
-    if (dr.seq) n = dr.list.filter(function (d) { return d.status === 'draft'; }).length;
-    $$('.drn').forEach(function (e) { e.textContent = n ? String(n) : ''; e.hidden = !n; });
-  }
-
   function drLoad() {
     var seq = ++dr.seq;
     return fetchFor(pvHere() + 'drafts.json', PV_TIMEOUT, function (r) { return r.ok && r.status === 200 ? r.json() : null; })
@@ -2375,7 +2383,6 @@
         if (seq !== dr.seq) return null;
         dr.list = doc && Array.isArray(doc.drafts) ? doc.drafts.filter(drOk) : [];
         dr.failed = !doc;
-        drCount();
         return dr.list;
       });
   }
@@ -2383,72 +2390,6 @@
   function drFind(project, id) {
     for (var i = 0; i < dr.list.length; i++) if (dr.list[i].project === project && dr.list[i].id === id) return dr.list[i];
     return null;
-  }
-
-  function drFiltered() {
-    return dr.list.filter(function (d) {
-      return (dr.filt === 'all' || d.status === dr.filt) && (!dr.who || drWhoOf(d) === dr.who);
-    });
-  }
-
-  function drSeg(box, rows, on, pick) {
-    box.textContent = '';
-    rows.forEach(function (r) {
-      var b = el('button', null, r[1]);
-      b.type = 'button';
-      b.setAttribute('aria-pressed', r[0] === on ? 'true' : 'false');
-      b.addEventListener('click', function () { pick(r[0]); });
-      box.appendChild(b);
-    });
-  }
-
-  function drThumb(d) {
-    var th = el('div', 'drth ' + d.kind);
-    var f = d.files[0];
-    if (f && f.url && d.kind === 'image') th.style.backgroundImage = 'url("' + f.url.replace(/"/g, '%22') + '")';
-    else if (f && f.url && d.kind === 'video') {
-      var v = el('video');
-      v.muted = true;
-      v.preload = 'metadata';
-      v.setAttribute('playsinline', '');
-      v.src = f.url + '#t=1';
-      add(th, v, add(el('span', 'drplay'), icon('play')));
-    } else if (d.kind === 'page') add(th, add(el('span', 'drpage'), icon('clipboard-check'), el('small', null, f ? f.name : '')));
-    if (!f || !f.url) add(th, el('span', 'drgone', 'File no longer there'));
-    add(th, el('span', 'drkind', DR_KIND[d.kind]));
-    return th;
-  }
-
-  function drTag(d) {
-    return el('span', 'pill drtag ' + d.status, DR_STATUS[d.status]);
-  }
-
-  function drDrawList() {
-    var counts = { draft: 0, approved: 0, all: dr.list.length };
-    dr.list.forEach(function (d) { if (counts[d.status] != null) counts[d.status]++; });
-    drSeg($('#drStatus'), [['draft', 'Waiting · ' + counts.draft], ['approved', 'Approved · ' + counts.approved], ['all', 'All · ' + counts.all]],
-      dr.filt, function (v) { dr.filt = v; drDrawList(); });
-    var whos = [];
-    dr.list.forEach(function (d) { if (whos.indexOf(drWhoOf(d)) < 0) whos.push(drWhoOf(d)); });
-    $('#drWho').hidden = whos.length < 2;
-    if (dr.who && whos.indexOf(dr.who) < 0) dr.who = '';
-    drSeg($('#drWho'), [['', 'Everyone']].concat(whos.map(function (w) { return [w, w]; })), dr.who,
-      function (v) { dr.who = v; drDrawList(); });
-    dr.view = drFiltered();
-    var grid = $('#drGrid');
-    grid.textContent = '';
-    dr.view.forEach(function (d) {
-      var c = el('a', 'card click drcard');
-      c.href = drHash(d);
-      var meta = add(el('div', 'drmeta'), el('span', null, drWhoOf(d) + (drWhen(d.made) ? ' · ' + drWhen(d.made) : '')), drTag(d));
-      add(c, drThumb(d), add(el('div', 'drcb'), el('div', 'drct', d.title), meta));
-      grid.appendChild(c);
-    });
-    var empty = $('#drEmpty');
-    empty.hidden = dr.view.length > 0;
-    empty.textContent = dr.failed ? 'Could not read the drafts. Ask Claude to open your Merlin home again.'
-      : !dr.list.length ? 'Nothing waiting. When a session makes a picture, video or page for you to approve, it shows up here.'
-      : dr.filt === 'draft' ? 'Nothing waiting for your yes right now.' : 'No drafts here.';
   }
 
   function drBuild() {
@@ -2507,12 +2448,12 @@
 
   function drStep(d) {
     var t = dr.view[drPlace() + d];
-    if (drPlace() >= 0 && t) location.hash = drHash(t);
+    if (drPlace() >= 0 && t) { dr.n = 0; dr.cur = t; drDrawWin(); }
   }
 
   function drStepText() {
     var i = drPlace();
-    return i >= 0 ? (i + 1) + ' of ' + dr.view.length + (dr.filt === 'draft' ? ' waiting' : '') : '';
+    return i >= 0 && dr.view.length > 1 ? (i + 1) + ' of ' + dr.view.length + ' waiting' : '';
   }
 
   function drInfoBox(k, v) {
@@ -2521,7 +2462,7 @@
 
   function drDrawWin() {
     var d = dr.cur, box = drBuild();
-    $('#dwKick').textContent = 'Drafts · ' + drWhoOf(d) + ' · ' + DR_KIND[d.kind];
+    $('#dwKick').textContent = 'Draft for your yes · ' + drWhoOf(d) + ' · ' + DR_KIND[d.kind];
     $('#dwTitle').textContent = d.title;
     var tag = $('#dwTag');
     tag.textContent = DR_STATUS[d.status];
@@ -2530,12 +2471,23 @@
     $('#dwPrev').disabled = drPlace() <= 0;
     $('#dwNext').disabled = drPlace() < 0 || drPlace() >= dr.view.length - 1;
     var stage = $('#dwStage');
+    dr.pageKey = null;
+    box.classList.toggle('dwpg', d.kind === 'page');
     var old = stage.querySelector('video');
     if (old && old.pause) { try { old.pause(); } catch (e) { /* gone */ } }
     stage.textContent = '';
     if (dr.n >= d.files.length) dr.n = 0;
     var f = d.files[dr.n];
     if (!f || !f.url) add(stage, add(el('div', 'pv-empty'), el('b', null, 'This file is no longer there'), el('span', null, f ? f.name : '')));
+    else if (d.kind === 'page') {
+      var fr = el('iframe', 'dwpage');
+      fr.title = d.title;
+      /* no sandbox attribute: the server's page header locks it down, and the Claude browser
+         pane leaves a frame with one blank (see openFrame) */
+      dr.pageKey = drFrameKey(d);
+      try { fr.src = withParams(f.url, { 'merlin-home': '1', look: SETTINGS.look }); } catch (x) { fr.src = 'about:blank'; }
+      stage.appendChild(fr);
+    }
     else if (d.kind === 'video') {
       var v = el('video', 'dwmedia');
       v.controls = true;
@@ -2588,87 +2540,79 @@
     if (v && v.pause) { try { v.pause(); } catch (e) { /* gone */ } }
     dr.box.classList.remove('on');
     dr.box.hidden = true;
+    dr.box.classList.remove('dwpg');
     dr.cur = null;
+    dr.pageKey = null;
     if (quiet) return;
-    location.hash = '#drafts';
     if (dr.opener && dr.opener.focus) { try { dr.opener.focus(); } catch (e) { /* gone */ } }
   }
 
   /* The frame key of the page a page draft drafts, so the home carries that page's photos to it. */
   function drFrameKey(d) {
     var aid = d.draft_of || 'marketing';
-    if (d.client) {
-      for (var i = 0; i < LINKED.length; i++) if (LINKED[i].name === d.client) return 'shared|' + LINKED[i].id + '|' + aid;
+    if (d.client || d.project) {
+      for (var i = 0; i < LINKED.length; i++) if ((d.client && LINKED[i].name === d.client) || (!d.client && LINKED[i].project && LINKED[i].project === d.project)) return 'shared|' + LINKED[i].id + '|' + aid;
     }
     var pg = PAGES[aid];
     if (pg && typeof pg.entry === 'string' && /^[0-9a-f]{12}$/.test(pg.entry)) return 'own|' + pg.entry + '|' + aid;
     return aid + '|own';
   }
 
-  function drOpenPage(d) {
-    drCloseWin(true);
-    dr.cur = d;
-    showView('plugin');
-    drawBanner({ id: '', samples: [] }, false);
-    var f = d.files[0];
-    if (!f || !f.url) {
-      closeFrame();
-      showView('drafts');
-      drDrawList();
-      toast('That page draft is no longer there.');
-      return;
+  /* drafts-popover 2026-12-09: a draft opens in the popover over the page it belongs to: a
+     client's marketing page, the home's own Marketing page (both on their Assets tab, #files), or
+     the project's page. The address bar then shows that page; #drafts/... is only the way in. */
+  /* A page draft in the popover asks for a photo, as the page it drafts would (section 9). */
+  function drFrameMessage(pf, e) {
+    if (e.origin !== 'null' || typeof dr.pageKey !== 'string') return;
+    var key = dr.pageKey.split('|');
+    if (key.length !== 3 || (key[0] !== 'shared' && key[0] !== 'own') || !/^[0-9a-f]{12}$/.test(key[1])) return;
+    var d = e.data;
+    if (!d || typeof d !== 'object' || d.v !== 1 || d.type !== 'merlin-media') return;
+    mediaRequest(pf, key[1], d, dr.pageKey);
+  }
+
+  function drBackground(d) {
+    /* a client the draft names, or a shared folder tied to the draft's project (drafts-popover-linked 2026-12-09) */
+    if (d) {
+      for (var i = 0; i < LINKED.length; i++) {
+        if ((d.client && LINKED[i].name === d.client) || (!d.client && LINKED[i].project && LINKED[i].project === d.project)) return '#shared/' + encodeURIComponent(LINKED[i].id) + '/' + encodeURIComponent(d.draft_of || 'marketing');
+      }
     }
-    openFrame(drFrameKey(d), { name: d.title, page: f.url }, false, null, true);
-    var bar = $('#drbar');
-    if (!bar) return;
-    $('#drbarT').textContent = d.title;
-    $('#drbarS').textContent = (d.client ? d.client + ' sees the published page, not this one. ' : '') + f.name;
-    $('#drbarN').textContent = drStepText();
-    $('#drbarPrev').disabled = drPlace() <= 0;
-    $('#drbarNext').disabled = drPlace() < 0 || drPlace() >= dr.view.length - 1;
-    bar.hidden = false;
-    $('#framewrap').classList.add('drafting');
+    /* the home's own Marketing page, when the draft belongs to the project that page sits in
+       (own_pages.marketing.project) or to a project whose home tab is Marketing */
+    var a = addonById('marketing'), p = d ? findProject(d.project) : null;
+    var op = DATA.home && DATA.home.own_pages && DATA.home.own_pages.marketing;
+    if (a && a.page && p && ((op && op.project === p.id) || p.home_tab === 'marketing')) return '#marketing';
+    return p ? '#project/' + encodeURIComponent(p.name) : '#' + homeView();
   }
 
   function drRoute(parts) {
     closePop();
     if (pv.open) pvClose(true);
-    drawSharedBar(null);
-    light('drafts');
     var project = '', id = '';
     try {
       project = parts[1] ? decodeURIComponent(parts[1]) : '';
       id = parts[2] ? decodeURIComponent(parts[2]) : '';
     } catch (e) { project = id = ''; }
+    if (!id) {  /* an old #drafts link: there is no drafts page any more */
+      history.replaceState(null, '', '#' + homeView());
+      return route();
+    }
     var want = location.hash;
     drLoad().then(function () {
       if (location.hash !== want) return;  /* moved on while it loaded */
-      dr.view = drFiltered();
-      var d = id ? drFind(project, id) : null;
-      if (d && dr.view.indexOf(d) < 0) { dr.filt = 'all'; dr.who = ''; }
-      if (d && d.kind === 'page') { dr.view = drFiltered(); return drOpenPage(d); }
-      if ($('#framewrap iframe')) closeFrame();
-      showView('drafts');
-      drDrawList();
-      if (d) drOpenWin(d);
-      else drCloseWin(true);
+      var d = drFind(project, id);
+      dr.wantFiles = true;
+      history.replaceState(null, '', drBackground(d));
+      route();
+      dr.wantFiles = false;
+      if (!d) { toast('That draft is no longer there.'); return; }
+      dr.view = dr.list.filter(function (x) {
+        return x.status === 'draft' && x.project === d.project && (x.client || '') === (d.client || '');
+      });
+      if (dr.view.indexOf(d) < 0) dr.view = [d];
+      drOpenWin(d);
     });
-    window.scrollTo(0, 0);
-  }
-
-  function drLeave() {
-    drCloseWin(true);
-    var bar = $('#drbar');
-    if (bar) bar.hidden = true;
-    var fw = $('#framewrap');
-    if (fw) fw.classList.remove('drafting');
-  }
-
-  function drWire() {
-    var p = $('#drbarPrev'), n = $('#drbarNext'), c = $('#drbarClose');
-    if (p) p.addEventListener('click', function () { drStep(-1); });
-    if (n) n.addEventListener('click', function () { drStep(1); });
-    if (c) c.addEventListener('click', function () { location.hash = '#drafts'; });
   }
 
 
@@ -2706,7 +2650,7 @@
     var parts = raw.split('/');
     var v = parts[0];
     if (v === 'jobs') v = 'construction';
-    drLeave();
+    drCloseWin(true);
     if (v === 'drafts') return drRoute(parts);
     var a = addonById(v);
     $$('[data-home]').forEach(function (h) { h.href = '#' + homeView(); });
@@ -2743,7 +2687,7 @@
       drawBanner({ id: '', samples: [] }, false);
       drawSharedBar(sh);
       openFrame('shared|' + sh.entry.id + '|' + sh.module.id,
-        { name: sh.entry.name + ' · ' + sharedLabel(sh.module), page: sh.module.url }, false, null, true);
+        { name: sh.entry.name + ' · ' + sharedLabel(sh.module), page: sh.module.url + (dr.wantFiles ? '#files' : '') }, false, null, true);
       light('shared/' + sh.entry.id + '/' + sh.module.id);
     } else if (a && a.page) {
       showView('plugin');
@@ -2753,7 +2697,7 @@
       var fkey = a.entry ? 'own|' + a.entry + '|' + a.id : a.id + '|own';
       var keep = postKey && state.frameKey === fkey && state.framePage && $('#framewrap iframe');
       /* with a post asked for, the page opens on its calendar (#calendar), unless it is open */
-      if (!keep) openFrame(fkey, postKey ? pageOnCalendar(a) : a, false, null, true);
+      if (!keep) openFrame(fkey, postKey ? pageOnCalendar(a) : (dr.wantFiles ? pageOnFiles(a) : a), false, null, true);
       light(a.id);
       if (postKey) { pvOpen(postKey, false); return; }
     } else if (a) {
@@ -2853,7 +2797,6 @@
     $('#dateLine').textContent = DAYS[now.getDay()] + ' · ' + MONTHS[now.getMonth()] + ' ' + now.getDate() + ', ' + now.getFullYear() + ' · ' + ((HOME.business && HOME.business.name) || '');
     $('#pfoot').textContent = 'Read from manifest.yaml, each project\'s CONTINUITY.md and TASKS.md · read ' + fmtTime(HOME.generated_at);
     drawMenu();
-    drCount();
     drawShared();
     drawSettings();
     route();
@@ -2866,7 +2809,6 @@
     H.setAttribute('data-rail', window.innerWidth >= 1000 ? 'open' : 'closed');
 
     window.addEventListener('hashchange', route);
-    drWire();
     window.addEventListener('message', onFrameMessage);
     document.addEventListener('fullscreenchange', function () {
       var x = $('#fsExit');
@@ -2907,7 +2849,6 @@
       closePop();
       if (pv.open) pvClose();
       else if (dr.box && !dr.box.hidden) drCloseWin();
-      else if ($('#drbar') && !$('#drbar').hidden) location.hash = '#drafts';
     });
     window.addEventListener('resize', function () { if (pv.open) pvFit(); });
 

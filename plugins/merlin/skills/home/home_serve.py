@@ -1726,7 +1726,8 @@ class Handler(BaseHTTPRequestHandler):
                 if isinstance(m.get("label"), str):
                     mod["label"] = m["label"]
                 mods.append(mod)
-            linked.append({"id": e["id"], "name": e["name"], "via": e.get("via"), "modules": mods,
+            # "project": the project name its manifest entry names (drafts-popover-linked 2026-12-09)
+            linked.append({"id": e["id"], "name": e["name"], "via": e.get("via"), "project": e.get("project"), "modules": mods,
                            "field_app": e.get("field_app") or []})
         try:
             drafts_waiting = sum(1 for r in home_drafts().records(business, home_data(), home_posts())[1]

@@ -78,8 +78,11 @@ add or change the line only when the person asks, after showing them the exact l
 ## Drafts waiting for your yes
 
 Anything a session shows the person for approval (a picture, a video, a draft of a dashboard
-page) opens in the home's Drafts page, never on a local server of the session's own. The drafts
-command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
+page) opens in a popover in the home, over the page it belongs to, never on a local server of the
+session's own. A client's draft, or a draft of a project the manifest ties to a shared folder,
+opens over that folder's marketing page on its Assets tab; a draft of the project holding the
+home's own Marketing page opens over that page's Assets tab; any other draft opens over its
+project's page. There is no list of drafts. The drafts command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
 
 1. Register it: `python3 -I -B "<drafts>" add "<project folder>" --kind image|video|page --file
    "<full path>" --title "<what it is, in plain words>"`. Add more `--file` for several pictures
@@ -90,14 +93,14 @@ command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
    starting `#drafts/`.
 2. Open it: take the address from step 1 of "Open the home", replace everything from its `#`
    on with that `#drafts/` part, and open it in the browser pane.
-3. The picture still goes into the chat when you ask about it. The Drafts page is the closer
-   look, not a replacement for the picture.
+3. The picture still goes into the chat when you ask about it. The popover is the closer look,
+   not a replacement for the picture.
 4. When the person answers, record it: `python3 -I -B "<drafts>" status "<project folder>"
    <draft id> approved|not-approved`. Approving one draft of a group takes the others in that
    group off the waiting list (they become "not picked").
 
 The command writes only in the project's own `outputs/drafts/` folder. The home only reads it.
-The Drafts page writes nothing.
+The popover writes nothing.
 
 ## Turn it off or back on
 

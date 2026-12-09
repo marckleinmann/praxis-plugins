@@ -2,7 +2,8 @@
 
 Python standard library only. Runs on Windows and Mac, Python 3.8 or later. home_serve.py loads
 it by its path (importlib), as it loads home_data.py and home_posts.py. Run by itself, it is the
-command a session uses to put something in front of the person in the home's Drafts page:
+command a session uses to put something in front of the person in a popover in the home, over the
+page it belongs to (drafts-popover 2026-12-09):
 
     python3 home_drafts.py add "<project folder>" --kind image|video|page --file <path>
                               [--file <path> ...] --title "<words>"

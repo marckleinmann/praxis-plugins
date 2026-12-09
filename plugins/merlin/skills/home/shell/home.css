@@ -389,3 +389,6 @@ html[data-mode="light"] .nl .drn{color:#fff}
 /* Light mode keeps the lime half of the next-move edge, as approved on 2026-12-09. */
 html[data-mode="light"] .card.nx{background:linear-gradient(var(--app-surface),var(--app-surface)) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
 html[data-mode="light"] .nextbtn{background:linear-gradient(#f6fbe9,#f6fbe9) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
+
+/* drafts-popover 2026-12-09: a page draft in the popover */
+#dw .dwpage{display:block;width:100%;height:min(72vh,900px);border:0;border-radius:10px;background:#fff}

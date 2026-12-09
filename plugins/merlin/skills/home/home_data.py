@@ -1188,13 +1188,15 @@ def own_pages(entries):
             continue
         for k, found in sorted(e['pages'].items()):
             if k not in out:
-                out[k] = {'entry': e['id'], 'file': os.path.basename(found[0]), 'path': found[0]}
+                out[k] = {'entry': e['id'], 'file': os.path.basename(found[0]), 'path': found[0],
+                          'named': e.get('project')}
     return out
 
 
 def linked_public(entries):
     """What the page may know of ENTRIES: never a folder and never a field app address."""
-    return [{'id': e['id'], 'name': e['name'], 'via': e['via'], 'show': e['show'],
+    # 'project': the listed project the entry names, a name only (drafts-popover-linked 2026-12-09)
+    return [{'id': e['id'], 'name': e['name'], 'via': e['via'], 'show': e['show'], 'project': e.get('project'),
              'modules': dict((k, _public_module(k, v)) for k, v in sorted(e['pages'].items())),
              'field_app': [{'n': i, 'name': n} for i, (n, _u) in enumerate(e['field_app'])]}
             for e in entries]
@@ -1911,6 +1913,9 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     for aid, o in own.items():
         pages.pop(aid, None)   # a `show: own` entry's page wins over a `home_pages` line
         o['project'] = holder_of(o.pop('path'))   # a project of this folder holding it, or None
+        named = o.pop('named', None)   # drafts-popover 2026-12-09: else the project its entry names
+        if o['project'] is None and named:
+            o['project'] = next((p['id'] for p in projects if p.get('name') == named), None)
     linked = linked_public([e for e in entries if e['show'] == 'shared'])
 
     return {

@@ -736,6 +736,7 @@ def run(raw, budget):
         return None
     if biz is None:
         TRACE["out"] = where
+        TRACE["dir"] = skipped_folder(cwd, info["business"] if where == "other" else None)
         return None
     hs = serve_mod()
     secret = hs.ensure_secret()
@@ -759,8 +760,29 @@ def run(raw, budget):
     return text
 
 
+DIR_MAX = 120  # characters of a skipped chat's folder kept in the log
+
+
+def skipped_folder(cwd, business=None):
+    """The chat folder of a skipped run, for the local log only: relative to the business
+    folder ("biz:Website/drafts") when inside it, else with the home folder shortened to
+    "~". A long path keeps its last DIR_MAX characters, the part that names the folder."""
+    try:
+        c = real(cwd)
+        if business and inside(business, c):
+            label = "biz:" + os.path.relpath(c, business).replace(os.sep, "/")
+        else:
+            home = real(os.path.expanduser("~"))
+            label = ("~/" + os.path.relpath(c, home)) if inside(home, c) else c
+            label = label.replace(os.sep, "/")
+        return label if len(label) <= DIR_MAX else "..." + label[-(DIR_MAX - 3):]
+    except Exception:
+        return None
+
+
 def hook_log():
-    """One line in ~/.merlin/home/home.log: codes and numbers only. Never creates the folder."""
+    """One line in ~/.merlin/home/home.log: codes and numbers, plus the chat folder on an
+    outside or other skip (the file stays on this computer, mode 600). Never creates the folder."""
     try:
         sdir = serve_mod().state_dir() if "serve" in _MODS else None
         if not sdir or not os.path.isdir(sdir):
@@ -770,7 +792,9 @@ def hook_log():
                   ("starts", TRACE.get("starts")), ("ms", int((time.monotonic() - START) * 1000))]
         parts = [datetime.now().astimezone().isoformat(timespec="seconds"), "hook"]
         parts += ["%s=%s" % (k, re.sub(r"[^0-9A-Za-z._+-]", "_", str(v))[:40]) for k, v in fields if v is not None]
-        line = " ".join(parts).encode("ascii", "replace")[:199] + b"\n"
+        if TRACE.get("dir"):
+            parts.append("dir=" + re.sub(r"[^0-9A-Za-z._+:/~-]", "_", TRACE["dir"])[:DIR_MAX])
+        line = " ".join(parts).encode("ascii", "replace")[:349] + b"\n"
         fd = os.open(os.path.join(sdir, "home.log"), os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
         try:
             os.write(fd, line)
