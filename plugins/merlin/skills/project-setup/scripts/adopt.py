@@ -263,7 +263,23 @@ def skip_reason(name, path, hq, data_paths, regs):
     for r in regs:
         if r['name'] == name or (r['resolved'] and r['resolved'] == rp):
             return 'registered'
+    if is_construction_job(path):
+        return 'construction-job'
     return None
+
+
+def is_construction_job(path):
+    """True when PATH holds a construction job record (job.json, a JSON object), which the construction
+    add-on's own job page keeps. Such a folder is a project already, so it is never offered for adoption
+    (2026-12-10: a builder's job with a job page was listed as not a Merlin project yet)."""
+    f = os.path.join(path, 'job.json')
+    if not os.path.isfile(f):
+        return False
+    try:
+        with open(f, encoding='utf-8-sig') as fh:
+            return isinstance(json.load(fh), dict)
+    except (OSError, ValueError):
+        return False
 
 
 def candidates(w, business, manifest, hq):

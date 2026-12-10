@@ -40,7 +40,10 @@ construction add-on's projects skill hands over), add `--page construction` afte
 in step 1: `python3 -I -B "<home>" address "<folder>" --page construction`.
 
 To open on the Marketing tab (said as "show my marketing dashboard"), open the address from
-step 1 with everything from its `#` on (if it has one) replaced by `#marketing`.
+step 1 with everything from its `#` on (if it has one) replaced by `#marketing`. Never open the
+page the home frames inside that tab (an address with `/linked/` and `marketing-hub-home.html`)
+on its own in the browser pane, also not to read or check it: on its own it has no menu, and the
+person loses the full Merlin home. To read a calendar card, use `#marketing/post/<card key>`.
 
 The address from step 1 already opens on the right page for the folder this chat is open on.
 A construction job opens on its dashboard. A project tied to an add-on opens on that add-on's

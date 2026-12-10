@@ -1062,7 +1062,15 @@ def cmd_add(args, today):
             # nothing.
             n = tasklists.lane_candidates(lane, start)
         tid = tasklists.format_id(prefix, n)
-        line = compose_line(tid, args.tag, args.text, today)
+        source = ' '.join((getattr(args, 'source', None) or '').split()).rstrip('.')
+        text = args.text
+        same_source = []
+        if source:
+            marker = 'Source: %s.' % source
+            if marker.lower() not in text.lower():
+                text = '%s %s' % (text.rstrip(), marker)
+            same_source = open_tasks_from_source(lines, source, today)
+        line = compose_line(tid, args.tag, text, today)
         err = validate_op_text(line)
         if err:
             print(json.dumps({'error': 'bad-text', 'message': err,
@@ -1079,7 +1087,32 @@ def cmd_add(args, today):
         if not args.commit:
             report[0]['note'] = ('preview only: this id is NOT claimed and may '
                                  'differ on commit')
+        if same_source:
+            # ENG18, 2026-12-10: one source, one task. Warn and never refuse,
+            # because a different owner or deadline is a valid reason to split.
+            msg = ('same-source: %s already holds an open task from %r added '
+                   'today (%s). Items from one source go in ONE task, numbered: '
+                   'use `append` on it instead, unless this item has a '
+                   'different owner or deadline.' % (os.path.basename(path), source,
+                                                     ', '.join(same_source)))
+            report[0]['warning'] = msg
+            print('WARNING ' + msg, file=sys.stderr)
         write_result(args, original, '\n'.join(new_lines), report)
+
+
+def open_tasks_from_source(lines, source, today):
+    """Ids of open tasks added on `today` whose text carries `Source: <source>.`"""
+    marker = ('source: %s.' % source).lower()
+    found = []
+    for l in lines:
+        if not l.startswith('- [ ]') or marker not in l.lower():
+            continue
+        d = LINE_DATE_RE.match(l)
+        if not d or d.group(1) != today.isoformat():
+            continue
+        m = ANY_TID_RE.match(l)
+        found.append(m.group(1) if m else l[:40])
+    return found
 
 
 def cmd_insert_block(args, today):
@@ -1851,6 +1884,10 @@ def main():
     pad.add_argument('--text', required=True, help='the task body, with no id')
     pad.add_argument('--section', choices=['active', 'waiting', 'upcoming'], default='active')
     pad.add_argument('--list', default=None, help='write this list, bypassing the router')
+    pad.add_argument('--source', default=None,
+                     help='where the task came from (a call, a review, a report); '
+                          'written as "Source: <label>." and warns when an open '
+                          'task from the same source was added to this list today')
     pad.add_argument('--claims-dir', default=None)
     pad.add_argument('--today')
     pad.add_argument('--commit', action='store_true')

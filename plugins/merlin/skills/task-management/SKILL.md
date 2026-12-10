@@ -156,8 +156,11 @@ the conflict.
 2. Pick the section: hard deadline this week is `active` with `{P1}`, active
    work is `active`, blocked on someone is `waiting`, future is `upcoming`.
 3. Run `add`. Report the id.
-4. Several tasks from one meeting or planning session: add each one, and say
-   which meeting they came from in each description.
+4. Items from one source (a call, a review, a report) that go to the same list
+   are ONE task. Give it a short title that names the source, number the items
+   in the description, and pass `--source "<source>"`. Split into separate
+   tasks only when an item has a different owner or deadline, or when the user
+   asks for separate tasks.
 
 ## When the user says "done with X" / "completed X"
 
@@ -184,6 +187,8 @@ Read the Waiting On section. For each item:
 Always confirm before adding. Offer each candidate as Active (with a
 priority), Waiting On, Upcoming, or Skip (not actionable or already on the
 list). Never add without a yes.
+
+Approved items go in as one task per list, numbered, per step 4 of "add a task".
 
 ## When the user says "triage my tasks"
 

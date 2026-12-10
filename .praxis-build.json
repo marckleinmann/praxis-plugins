@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.10",
-      "hash": "5f14d311b34f117746486e4e47ad4c39163ce80ae1284575468633e40c55dad9",
+      "version": "1.7.11",
+      "hash": "35925b65d5042cd222469d911594c00e0ea901914644e4f296e20ee667c55550",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "e71e3997b099c990fbf2836706daf9d45961575d1127916faee3e30ab2e1e83b",
-        ".codex-plugin/plugin.json": "3afcae0727c605a25efd43149c609f2e96ea0b84fe596740e55357f2f4cbed5c",
+        ".claude-plugin/plugin.json": "d70424684b9ca01282eabe492489befe17b351d983e41bd0f4df1195cf590384",
+        ".codex-plugin/plugin.json": "25736d8db1e0bb188be1732703149758e2456c3e0181066da2ea1d1e9d2598d0",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -40,7 +40,7 @@
         "hooks/session-start.sh": "8114e325414bd007d53cbf7e8593cface60eba87f4dd87688ccb6fcd9c475c0d",
         "lib/engine/triage-tasks/claim_id.py": "c7fc9ffc753eeaf39f6de3c96b0b37d8ca6c7972cc0f77236183886a2a22a18b",
         "lib/engine/triage-tasks/tasklists.py": "cc019807e59d86bb007c07e72c856d698179bd1bd589594b3fca0cb560cb4af9",
-        "lib/engine/triage-tasks/triage.py": "58dfa90a506b98d38a1091f54b486eeab70359498b7b6a66daf311ce8727a2dd",
+        "lib/engine/triage-tasks/triage.py": "4fba829b12d1059e8c12a498b722377ee1caa64a1d9c355094fc2ecd68d13191",
         "output-styles/merlin.md": "ba4236f2c621995d9685b6e87d0484d8aebd72321b7c51d5cd347fe6c0040035",
         "rules/core-rules.md": "cfbec321197cc707f167b710c7ecca86ed13e9899fd27bbe5bd9e9a2fe396a92",
         "rules/digest.md": "953b2249d4f0ee49e846c00ca8abac003600c5e5ad78cf49869740ccba1d77fc",
@@ -60,7 +60,7 @@
         "skills/draft-email/SKILL.md": "7db6584bf8d5e9755a19905c3b27153e43302666d0cedad721a92f2866e24117",
         "skills/draft-email/scripts/build_review.py": "f9bd42d40fe1804a628af018140a7ec16707a5091a61cb0c7848dfde4a6acf4d",
         "skills/draft-email/scripts/render_email.py": "58361740304f676f2e1974249948f0c8fe72f0b7dc52e7e896b22bbc0c040bd9",
-        "skills/home/SKILL.md": "a6f82e43b59b58a64eefc528ab0a17f6199c60c5ab3faa90a7b1b837eac4241f",
+        "skills/home/SKILL.md": "4698aae801cd0746707b0e939e33f299e2a8588f550d4dc6179f5df95020bcdb",
         "skills/home/addons/addons.json": "49893377705dd2648c423c5fd37e79ba859b3013b4aefdc5d283a6ec18f4060c",
         "skills/home/addons/samples/construction/index.html": "b279428cddabbbf3a47ee96621569c895110c6b60e3f2c809916d18520e56441",
         "skills/home/addons/samples/marketing/builder.html": "b260aa81e763d15d9f1764d9051e68d14606b8491e4b00f558b861c18d4a1fb6",
@@ -92,7 +92,7 @@
         "skills/project-from-folder/scripts/inventory.py": "36eca48429c7efc3b80f26a4a75dcbc756c4d84472672029f31d1e21b1e69d19",
         "skills/project-from-folder/scripts/write_project.py": "17ab2a5b22093e9cd3a07bf9dc01d46720331ee917c2672e325ac923977fdc31",
         "skills/project-setup/SKILL.md": "9f55ab040cbd505e1632b4ad703a4acf7a9553619debefd337d3899d51beb725",
-        "skills/project-setup/scripts/adopt.py": "fd9a3750793b0f1614d0cef51907f1c59f6a38e069790c6e520bab94baffed3c",
+        "skills/project-setup/scripts/adopt.py": "d8552cfaa228eeec9ce68bb2b4493fa49faf40caa3c651436c613e57cb0ea334",
         "skills/project-setup/scripts/copy_in.py": "9210d0e490ed3ecef1c3c577a678c26b04ce74824f674dfa873019bdf4f3fd83",
         "skills/project-setup/scripts/plugin_scope.py": "eb045805501d5cb14f6c6876b84467213a5a73ad48b4532e8c2ca3eede4070b3",
         "skills/rules/SKILL.md": "492faceb0f608933e4f1586d3a75fd7726162a98efa3129eb3d6957a6b988498",
@@ -104,7 +104,7 @@
         "skills/setup/scripts/node_pkg.sh": "3ab1c2a6cfb1f62062bf120049b1a7036e2f884c54111cb5d115533ba9e3cd2e",
         "skills/setup/scripts/setup.py": "18f639947659910d70727a4b0689e0111efe9c7b430567ce44c9e3b0f719645d",
         "skills/setup/scripts/setup.sh": "35b4689a390b93ebbb0ca6dc7546e3e15319f6ff3b7d41b090c5a300239eca1b",
-        "skills/task-management/SKILL.md": "34732dc0bef952b5d35fc486048b371d013439622c8f60605d6a67dce5f0396b",
+        "skills/task-management/SKILL.md": "092fa6593084bc8e8f4a896db398fb2305baf2011fe21633e2d41ce3b4f0f4a4",
         "skills/task-management/per-folder.md": "6f3f58ca43a9540dc5b130d06898de99a1b3854de9f50e875f065b450c99a7e8",
         "skills/task-management/stale-triage.md": "739576ceef3799ba37368c6dabedcf0fea879e7ce4d20117d30012e66219fd03"
       }
