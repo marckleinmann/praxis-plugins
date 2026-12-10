@@ -1038,6 +1038,18 @@ def cmd_add(args, today):
 
     args.file = path
     with file_lock(path):
+        # Read the prefix and the lane again now that the lock is held. The
+        # reads above refuse early, before a lock is taken, but they can be
+        # stale: a prefix change (2026-12-10) rewrites the header under this
+        # same lock, and an add that read the old prefix and then waited would
+        # claim an old-prefix number and write its counter into the new list.
+        # `_assign_ids_locked` reads both inside the lock for the same reason.
+        try:
+            prefix = tasklists.read_list_prefix(path)
+            lane = tasklists.require_lane(reg, prefix, claim_id.__file__)
+        except tasklists.TaskListError as e:
+            tasklists.fail(e)
+            return
         with open(path, encoding='utf-8') as f:
             original = f.read()
         lines = original.split('\n')

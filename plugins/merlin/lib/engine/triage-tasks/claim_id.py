@@ -31,7 +31,13 @@ list's prefix: `AB12`, or `T42` for a list with no prefix. Three things follow:
   * **Lanes.** `O_EXCL` is atomic on one filesystem and nowhere else, so two
     machines that sync the same folder while offline could each create
     `AB42.claimed`. Each enrolled machine holds one lane digit and allocates only
-    ids ending in it. Enrollment is `--enroll`, one machine at a time.
+    ids ending in it. Enrollment is `--enroll`, one machine at a time. While the
+    manifest records exactly one lane and it is this machine's, ids count by
+    ones instead (2026-12-10).
+  * **A new prefix starts at 1.** The floor is the list's counter and the
+    highest id of the list's OWN prefix. A list that changed prefix keeps its
+    old ids, so `NEW20` and an old `OLD20` can sit in one list; a number names a
+    task only together with its prefix (2026-12-10, reversing the earlier rule).
 
 Usage:
     python3 claim_id.py [--file <path to TASKS.md>] [--claims-dir <path>]
@@ -83,31 +89,10 @@ def line_id_re(prefix):
 
 
 # Any two- or three-letter prefixed id heading a task line, struck through or
-# not (`- [x] ~~AB30 ...`). `T` ids are one letter and never match. A list that
-# changed prefix keeps its old ids, and a bare number must never name two tasks
-# (no AB20 beside a CD20).
+# not (`- [x] ~~AB30 ...`). `T` ids are one letter and never match.
+# `starting_candidate` keeps only the matches whose prefix equals the list's
+# own, compared whole, so `EN` never counts `ENG` and the reverse.
 ANY_PREFIXED_LINE_RE = re.compile(r"^- \[.\] (?:~~)?([A-Z]{2,3})(\d+)(?![\w-])", re.MULTILINE)
-CLAIM_NAME_RE = re.compile(r"^([A-Z]{2,3})(\d+)\.claimed$")
-
-
-def other_prefix_numbers(claims_dir, prefix):
-    """Numbers this folder already claimed under a different non-`T` prefix.
-
-    Empty for `T`, whose unprefixed numbers are allowed to coexist with every
-    prefixed number.
-    """
-    if prefix == 'T':
-        return set()
-    try:
-        names = os.listdir(claims_dir)
-    except OSError:
-        return set()
-    out = set()
-    for name in names:
-        m = CLAIM_NAME_RE.match(name)
-        if m and m.group(1) != prefix:
-            out.add(int(m.group(2)))
-    return out
 
 
 def resolve_prefix(tasks_file, explicit=None, registry=None):
@@ -144,9 +129,11 @@ def starting_candidate(tasks_file, prefix='T'):
     counter = tasklists.read_counter(text, default=1)
     line_ids = [int(m) for m in line_id_re(prefix).findall(text)]
     if prefix != 'T':
-        # The floor also covers every other prefix in this list, closed lines
-        # included, so a new prefix continues past the old one.
-        line_ids += [int(n) for _p, n in ANY_PREFIXED_LINE_RE.findall(text)]
+        # Struck-through closed lines of this prefix count too. Other prefixes
+        # do not: a new prefix starts at 1 (2026-12-10). `T` keeps its old
+        # rule, open lines only, which `line_id_re` alone gives.
+        line_ids += [int(n) for p, n in ANY_PREFIXED_LINE_RE.findall(text)
+                     if p == prefix]
     max_line_id = max(line_ids) if line_ids else 0
     return max(counter, max_line_id + 1)
 
@@ -154,20 +141,16 @@ def starting_candidate(tasks_file, prefix='T'):
 def claim(claims_dir, start, prefix='T', lane=None):
     """Reserve the next free id at or above `start`, in `lane` if one is set.
 
-    A machine allocates only numbers whose last digit is its lane, so ids skip
-    (AB3, AB13, AB23) and two machines that are both offline from a shared sync
-    folder cannot mint the same number.
+    With a lane, a machine allocates only numbers whose last digit is its lane,
+    so ids skip (AB3, AB13, AB23) and two machines that are both offline from a
+    shared sync folder cannot mint the same number. With no lane (`None`: one
+    enrolled machine, or no lanes at all) ids count by ones. Only this prefix's
+    own claim files are consulted: another prefix's `OLD20.claimed` does not
+    block `NEW20` (2026-12-10).
     """
     os.makedirs(claims_dir, exist_ok=True)
-    # A number held by another prefix's claim file is taken. Read once:
-    # only one prefix mints in a folder at a time, so no other-prefix claim
-    # appears mid-loop, and the O_EXCL below still guards this prefix's own race.
-    taken = other_prefix_numbers(claims_dir, prefix)
     candidate = tasklists.lane_candidates(lane, start)
     while True:
-        if candidate in taken:
-            candidate = tasklists.next_in_lane(candidate, lane)
-            continue
         path = os.path.join(claims_dir, "%s%d.claimed" % (prefix, candidate))
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)

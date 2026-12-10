@@ -111,7 +111,7 @@ def utf8_stdio():
 
 # Bumped whenever the engine's on-disk behaviour changes, so a copy of the engine
 # running an old router can be detected by comparing stamps.
-ENGINE_VERSION = '1.3.0'
+ENGINE_VERSION = '1.4.0'
 
 PRE_CUT = 'pre-cut'
 CUTTING = 'cutting'
@@ -1232,6 +1232,14 @@ def require_lane(reg, prefix, claim_script):
             'lane-not-registered',
             'lane %d is recorded in the manifest against machine %s, not %s. '
             'Nothing was written.' % (lane, recorded[0].get('machine'), mach))
+    # One enrolled machine, and it is this one: nothing else can mint, so the
+    # step of 10 buys nothing and only inflates ids (EN10020 on 2026-12-10).
+    # Count by ones. A second enrollment brings the step back on every machine
+    # once its manifest entry has synced; a lane file with no `machine:` line
+    # keeps the step, because this machine cannot prove the lane is its own.
+    if (len(reg.lanes) == 1 and mach and recorded
+            and recorded[0].get('machine') == mach):
+        return None
     return lane
 
 

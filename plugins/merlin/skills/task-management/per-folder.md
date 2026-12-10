@@ -96,13 +96,14 @@ Preview first, then run it again with `--commit`, as above.
 
 A folder that changed its prefix lists the old one under `legacy_prefixes` in
 its row. Ids with the old prefix still route to that folder and are never
-renumbered. New tasks there get the current prefix.
+renumbered. New tasks there get the current prefix, which starts again at 1.
 
 ## Task numbers on this computer
 
 In this mode each computer gives out only ids that end in its own lane digit,
 so two computers can never give out the same id. Ids therefore skip numbers
-(`WS3`, `WS13`, `WS23`). That is expected.
+(`WS3`, `WS13`, `WS23`). That is expected. When this computer is the only one
+with a lane, ids count by ones instead (`WS1`, `WS2`, `WS3`).
 
 If `add` is refused with `no-lane` or `lane-machine-mismatch`, this computer
 has no lane of its own yet. Nothing was written. Tell the user, in plain words,

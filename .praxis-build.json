@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.9",
-      "hash": "7b7251f5ed821b9c76a27fb0fcf8b33d0e2ad51c95a55c971c0ebcfd03d5c414",
+      "version": "1.7.10",
+      "hash": "5f14d311b34f117746486e4e47ad4c39163ce80ae1284575468633e40c55dad9",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,17 +30,17 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "ad8324abddd3474ca944bc7f47d9a97eeba1f678266e1dfd1e899400bfd97e7b",
-        ".codex-plugin/plugin.json": "68f75faab482cccab1fd47fea0ffb62f0a043fcdff5644546837dd6cae0271b0",
+        ".claude-plugin/plugin.json": "e71e3997b099c990fbf2836706daf9d45961575d1127916faee3e30ab2e1e83b",
+        ".codex-plugin/plugin.json": "3afcae0727c605a25efd43149c609f2e96ea0b84fe596740e55357f2f4cbed5c",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
         "hooks/home_context.py": "51f8271693962d24621ef9b8fad278602bde4fbca8bbff5189cb79cc4d1bc6c8",
         "hooks/hooks.json": "c3b7240495c26b08c33589e3997bf3a20646e4a7abd3ddc9661f2d8386b91e89",
         "hooks/session-start.sh": "8114e325414bd007d53cbf7e8593cface60eba87f4dd87688ccb6fcd9c475c0d",
-        "lib/engine/triage-tasks/claim_id.py": "912c0eda9c100046a30e27b64661cf04119574748f4e8066d0918619ec1de3d5",
-        "lib/engine/triage-tasks/tasklists.py": "576c69eedeec9b4d675fdec079d62e42af696a23d19e52a5a55823d70bac7b3b",
-        "lib/engine/triage-tasks/triage.py": "de7aad4bcc99f066a1be16134a5acfa7306d4d2f3ec8a9dad168cbff62d725ca",
+        "lib/engine/triage-tasks/claim_id.py": "c7fc9ffc753eeaf39f6de3c96b0b37d8ca6c7972cc0f77236183886a2a22a18b",
+        "lib/engine/triage-tasks/tasklists.py": "cc019807e59d86bb007c07e72c856d698179bd1bd589594b3fca0cb560cb4af9",
+        "lib/engine/triage-tasks/triage.py": "58dfa90a506b98d38a1091f54b486eeab70359498b7b6a66daf311ce8727a2dd",
         "output-styles/merlin.md": "ba4236f2c621995d9685b6e87d0484d8aebd72321b7c51d5cd347fe6c0040035",
         "rules/core-rules.md": "cfbec321197cc707f167b710c7ecca86ed13e9899fd27bbe5bd9e9a2fe396a92",
         "rules/digest.md": "953b2249d4f0ee49e846c00ca8abac003600c5e5ad78cf49869740ccba1d77fc",
@@ -105,7 +105,7 @@
         "skills/setup/scripts/setup.py": "18f639947659910d70727a4b0689e0111efe9c7b430567ce44c9e3b0f719645d",
         "skills/setup/scripts/setup.sh": "35b4689a390b93ebbb0ca6dc7546e3e15319f6ff3b7d41b090c5a300239eca1b",
         "skills/task-management/SKILL.md": "34732dc0bef952b5d35fc486048b371d013439622c8f60605d6a67dce5f0396b",
-        "skills/task-management/per-folder.md": "6e02acbe1eba03cdbdbee0667726191934cc64059c058472dc4e5db40eb8db4f",
+        "skills/task-management/per-folder.md": "6f3f58ca43a9540dc5b130d06898de99a1b3854de9f50e875f065b450c99a7e8",
         "skills/task-management/stale-triage.md": "739576ceef3799ba37368c6dabedcf0fea879e7ce4d20117d30012e66219fd03"
       }
     },
