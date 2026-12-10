@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.11",
-      "hash": "35925b65d5042cd222469d911594c00e0ea901914644e4f296e20ee667c55550",
+      "version": "1.7.12",
+      "hash": "0dc72b681ee45eeaf24c4dfe25b2a4a280adef5f7a66242ef92f56268e69abb3",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "d70424684b9ca01282eabe492489befe17b351d983e41bd0f4df1195cf590384",
-        ".codex-plugin/plugin.json": "25736d8db1e0bb188be1732703149758e2456c3e0181066da2ea1d1e9d2598d0",
+        ".claude-plugin/plugin.json": "654e756b9de92db10605a7aaf479c72ab31d42decc42e7a2eeb95f2d5d4d9ee4",
+        ".codex-plugin/plugin.json": "284c8c9e1f90f0374e8deb6925d18525530da88d3e53858826613025a3810731",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -66,7 +66,7 @@
         "skills/home/addons/samples/marketing/builder.html": "b260aa81e763d15d9f1764d9051e68d14606b8491e4b00f558b861c18d4a1fb6",
         "skills/home/addons/samples/marketing/masonry.html": "bff2b3e57c4bc18319bf67ec277f51894eb75c5e3d295102f735257fcd4d6876",
         "skills/home/addons/samples/training/index.html": "8992aec14c4e52b0a6099fac81749f508de4665ce09dab22c98d96123b4be38c",
-        "skills/home/home_data.py": "c20e8406a5ee6bc2afb9bd1c2687ad4a4faf7490035617a2fbd2c8dae2a38ad0",
+        "skills/home/home_data.py": "52c999959f00598df19409a51a422702c7816bf73dc0338955435ae30a858a48",
         "skills/home/home_drafts.py": "5dea0e96c25501e89d4c41f9fee159f64329417f16544363d2cea42daa1a9b98",
         "skills/home/home_posts.py": "5883153e9001d450776059018ad217bfd7ea76a25c8fb715bbbd0f8c3e3640bc",
         "skills/home/home_serve.py": "ac15827ba85dda5bb1534f4a7a7162c9d962880a3b6a9b0213fd0df75ff2c685",
@@ -75,7 +75,7 @@
         "skills/home/shell/framed.js": "17028292d7d5ee11aa7c0678b881fee0d73bdf141dc6781b905f2df120f5e955",
         "skills/home/shell/home.css": "9ef2f7e97d0640f1b6bc0fc11b154f76c4568307d1491931c763968ce8d7f84d",
         "skills/home/shell/home.html": "857e5ee21145ac7dbac31c2e7c5e78ed689428832b80665048ac313bdc89b088",
-        "skills/home/shell/home.js": "1abfaeceba9c05af971438fe1c5943e02f60afabb835ba8ebbf1e0eca690afc2",
+        "skills/home/shell/home.js": "dfc0c9378f4dc608b75661c1a7eac1244456be69948089f17831e328a313678d",
         "skills/home/shell/merlin-logo-master-dark.svg": "479521b3914d83bf226b0b74a3a021ff0369b2d3013089285cee28ba45759b80",
         "skills/home/shell/merlin-logo-master-light.svg": "484b34bd72541f93e2be2f2ce0b1ed58ba0289e54e5805db88aef1b8dfea4e0d",
         "skills/meeting-dissect/SKILL.md": "f975ea3a40816637fb7b6170c019d3816f36ef2e4a153240cd1f03662fb4a736",
@@ -110,16 +110,16 @@
       }
     },
     "praxis-connect": {
-      "version": "1.3.8",
-      "hash": "228bb1b8f403c76aaafaa6ac383c1e53e067c8869e262bd2765f5ac2bb5a387b",
+      "version": "1.3.9",
+      "hash": "61368672dfcff26918d3df91a32554d4210cfc10c486a51af4f890aabfa85edf",
       "skills": [
         "connect"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "145114474aed01c773bde85d8f2b6026ded01e82753e0084129e77b98504e2d4",
-        ".codex-plugin/plugin.json": "b5021a3c71529de23840b1e07b5edae7ea0e0646f032f26ae4e8c2b3a570c466",
+        ".claude-plugin/plugin.json": "70c3a30f6b5914cdc3461795cca30ac16d226c1a8334ed0b146822b761fd13b4",
+        ".codex-plugin/plugin.json": "2d5ce2829ce92fbec3d4dae4d55296cfda20083e69001fa1d1512811ed0aef50",
         "scripts/praxis-connect.mjs": "1a4689e1459f9a3ec1d13613ab78fbc661680c564689080ea65cdb44417d4c62",
-        "skills/connect/SKILL.md": "bd393891db0decb6f59d2547adafe08ae59a96f898704bb65c91932c283da380"
+        "skills/connect/SKILL.md": "5f76f7d69cb38e768c04753301c6f7609a7837976d92fc7d9722a1c52fa77cc2"
       }
     }
   }

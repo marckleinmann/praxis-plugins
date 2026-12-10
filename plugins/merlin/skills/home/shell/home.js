@@ -458,6 +458,7 @@
       return {
         id: a.id, name: a.name || a.label || a.id, label: a.label || a.name || a.id, icon: a.icon,
         marker: a.marker, product_page: a.product_page, sample_pages: a.sample_pages,
+        numbers: Array.isArray(a.numbers) && a.numbers.length ? a.numbers : null,
         state: p.state || a.state || 'not-activated', url: p.url || null, sample: p.sample || null,
         page: typeof p.page === 'string' && p.page ? p.page : null,
         entry: typeof p.entry === 'string' && /^[0-9a-f]{12}$/.test(p.entry) ? p.entry : null,
@@ -988,7 +989,7 @@
     list.forEach(function (a) {
       var words = ADDON_WORDS[a.id] || {};
       var on = a.state === 'activated';
-      var pill = on ? el('span', 'pill', 'Activated')
+      var pill = on ? el('span', 'pill', 'Activated' + (a.numbers ? ' · ' + a.numbers.join('.') : ''))
         : el('span', 'pill off', a.state === 'bought-not-installed' ? 'Not installed' : 'Not activated');
       var card = add(el('div', 'card'), add(el('div', 'cardhead'), el('h2', null, a.name), pill));
       if (words.blurb) add(card, el('p', 'lead', words.blurb));
@@ -1015,6 +1016,16 @@
       if (r[2]) dd.title = r[2];
       add(kv, el('dt', null, r[0]), dd);
     });
+    var vers = ((HOME.plugins && HOME.plugins.installed) || []).filter(function (p) {
+      return p && p.name && Array.isArray(p.numbers) && p.numbers.length;
+    });
+    if (vers.length) {
+      var vd = el('dd');
+      vers.forEach(function (p) {
+        add(vd, el('div', null, p.name.split('@')[0] + ' ' + p.numbers.join('.') + (p.enabled === false ? ' (switched off)' : '')));
+      });
+      add(kv, el('dt', null, 'Versions'), vd);
+    }
     var help = el('a', 'tl', 'Guides');
     help.href = GUIDES;
     help.dataset.guides = '1';

@@ -190,14 +190,32 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
    ```
 
    - It says Merlin from `praxis-plugins` is not installed: run the `claude plugin install merlin@praxis-plugins` command it prints. This is part of the same yes, because it installs Merlin from the source the person just agreed to. Run the check again; if it still says so, show what the install printed and stop.
-   - It says one copy is installed: go on to step 4.
-   - It says two or more copies are installed: go on to step 4, and in step 5 tell the person in one line which copies are there, by where each came from. Change nothing about them: turning off the claude.ai copy is an account-wide switch that can stop Merlin on their other computers.
+   - It says one copy is installed: go on to the Merlin update below.
+   - It says two or more copies are installed: go on to the Merlin update below, and in step 5 tell the person in one line which copies are there, by where each came from. Change nothing about them: turning off the claude.ai copy is an account-wide switch that can stop Merlin on their other computers.
 
-4. **Install each one.** First run `claude plugin list`. Note whether it already shows `merlin-for-construction` from `praxis-construction`: if it does, this run is an update. If it shows `takeoff` from `praxis-construction`, run `claude plugin uninstall takeoff@praxis-construction`, because takeoff is now part of Merlin for Construction. Never install `takeoff`, even when step 2 lists it. Then, for each other name from step 2, starting with `merlin-for-construction`, run:
+   Then bring Merlin and this connect tool up to date from the same source. This is part of the same yes:
 
    ```bash
-   claude plugin install <name>@praxis-construction
+   claude plugin marketplace update praxis-plugins
+   claude plugin update merlin@praxis-plugins
+   claude plugin update praxis-connect@praxis-plugins
    ```
+
+   Each prints either the new version or that it is already the latest; both are fine. If one fails, keep going and say which in step 5.
+
+4. **Install or update each one.** First run `claude plugin list`. Note whether it already shows `merlin-for-construction` from `praxis-construction`: if it does, this run is an update. If it shows `takeoff` from `praxis-construction`, run `claude plugin uninstall takeoff@praxis-construction`, because takeoff is now part of Merlin for Construction. Never install `takeoff`, even when step 2 lists it. Then, for each other name from step 2, starting with `merlin-for-construction`:
+
+   - Not in the list yet: install it.
+
+     ```bash
+     claude plugin install <name>@praxis-construction
+     ```
+
+   - Already in the list from `praxis-construction`: update it. `claude plugin install` does not update a tool that is already installed; it only says a newer version exists.
+
+     ```bash
+     claude plugin update <name>@praxis-construction
+     ```
 
 5. **Check the list yourself.** Run `claude plugin list` and read it. Say what is installed from `praxis-construction`, by its plain name and version: "Merlin for Construction 1.9.0 is installed." On an update, say it as an update: "Merlin for Construction is updated to 1.9.0." A line such as "1 failed" during a step is normal when the step then finishes; mention it only if the person saw one. **A tool the list marks as failed to load is not installed:** never report it as working. Say which one in plain words and that it could not start, then run step 3's two checks again and act on what they print. If a tool from step 2 is not in the list, say which one, in plain words, and show the message its install printed. For "what Praxis tools do I have?" alone, stop here; if nothing from Praxis is installed, say so in one line and that "install my Praxis plugins" installs it.
 

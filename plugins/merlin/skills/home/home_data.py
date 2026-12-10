@@ -1707,6 +1707,21 @@ def clean_samples(value):
     return out
 
 
+def same_plugin_other_praxis_source(bare, installed):
+    """The installed plugin named BARE from another Praxis marketplace (praxis-*), switched-on
+    copies first, or None. A Mac that installs a plugin from its local source
+    (merlin-marketing@praxis-plugins-local) still lights the add-on the list names under its
+    customer marketplace (merlin-marketing@praxis-construction). Marketplaces not named praxis-*
+    never count, so another vendor's plugin of the same name cannot light an add-on."""
+    if not bare:
+        return None
+    hits = [p for p in installed
+            if p['name'].split('@', 1)[0] == bare and '@' in p['name']
+            and p['name'].split('@', 1)[1].startswith('praxis-')]
+    hits.sort(key=lambda p: (not p['enabled'], p['name']))
+    return hits[0] if hits else None
+
+
 def addon_states(rows, installed, catalog):
     by = {p['name']: p for p in installed}
     out = []
@@ -1714,6 +1729,8 @@ def addon_states(rows, installed, catalog):
         plugin = r.get('plugin') or ''
         p = by.get(plugin)
         bare = plugin.split('@', 1)[0]
+        if p is None:
+            p = same_plugin_other_praxis_source(bare, installed)
         in_cat = plugin in catalog or bool(bare and bare in catalog)
         if p is not None and p['enabled']:
             state = 'activated'
