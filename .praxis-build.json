@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.12",
-      "hash": "0dc72b681ee45eeaf24c4dfe25b2a4a280adef5f7a66242ef92f56268e69abb3",
+      "version": "1.7.13",
+      "hash": "d9e78b0fe4122f917fc22fa82f37bbeab9199363fc2d3eec8591b0aed0e0c874",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "654e756b9de92db10605a7aaf479c72ab31d42decc42e7a2eeb95f2d5d4d9ee4",
-        ".codex-plugin/plugin.json": "284c8c9e1f90f0374e8deb6925d18525530da88d3e53858826613025a3810731",
+        ".claude-plugin/plugin.json": "d6c867895d1fef9fded864e40827b74c35b23430fdb1fe009e54090242fec772",
+        ".codex-plugin/plugin.json": "a08d9b525ddfd96acf12af8a6d005dae738e5bf8155d9ac44c0a41b429efcca6",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "ef48a65de777fb94c8fa209702876cb88f9cc962eec02c9ff659fb770e7d7941",
@@ -73,7 +73,7 @@
         "skills/home/shell/fonts-OFL.txt": "286418f62f6f92420d043158f6dce1e8a67b4239d1f07ed6fe7d34557a902541",
         "skills/home/shell/fonts.css": "d0bb0a2cc0d278b8703ab3cccf4fda875ea591815a8e228b42842c4bc85a9de9",
         "skills/home/shell/framed.js": "17028292d7d5ee11aa7c0678b881fee0d73bdf141dc6781b905f2df120f5e955",
-        "skills/home/shell/home.css": "9ef2f7e97d0640f1b6bc0fc11b154f76c4568307d1491931c763968ce8d7f84d",
+        "skills/home/shell/home.css": "7037af187a36a4749651ed86c9152744373ac268fd81724b1986cbcdb5afedd8",
         "skills/home/shell/home.html": "857e5ee21145ac7dbac31c2e7c5e78ed689428832b80665048ac313bdc89b088",
         "skills/home/shell/home.js": "dfc0c9378f4dc608b75661c1a7eac1244456be69948089f17831e328a313678d",
         "skills/home/shell/merlin-logo-master-dark.svg": "479521b3914d83bf226b0b74a3a021ff0369b2d3013089285cee28ba45759b80",

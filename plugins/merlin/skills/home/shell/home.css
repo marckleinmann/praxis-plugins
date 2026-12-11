@@ -408,3 +408,10 @@ html[data-mode="light"] .nextbtn{background:linear-gradient(#f6fbe9,#f6fbe9) pad
 .dwchip-up{font-size:10px;opacity:.7;margin-left:6px}
 html[data-mode="light"] .dwchip{background:#ffffff;color:#15233c;border-color:#9cc93a}
 html[data-mode="light"] .dwchip b{color:#4d7a12}
+
+/* drafts-narrow 2026-12-10: the drafts window stacks its info column under the media when the
+   window itself is narrow (a container query, since the pane can be wide while the window is not),
+   and a photo or video draft uses the full pane width in a narrow pane, over the side menu. */
+#dw .pv-win{container-type:inline-size}
+@media (max-width:1100px){#dw:has(.dwmedia) .pv-win{left:18px}}
+@container (max-width:840px){#dw .dwbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#dw .dwinfo{max-height:30vh}}
