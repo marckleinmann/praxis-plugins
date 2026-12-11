@@ -24,7 +24,8 @@
             "open_claude": <address>,   starts a new Claude Code chat on a project folder
             "open_field_app": <address> opens a field app address a shared folder's entry names
             "post_words":  <address>,   saves a post's words (POST, section 12)
-            "post_create": <address>    starts a draft for an empty calendar slot (POST, section 12)
+            "post_create": <address>,   starts a draft for an empty calendar slot (POST, section 12)
+            "draft_done":  <address>    takes one waiting draft off the list (POST, the drafts section)
           },
           "addon_pages": {
             "<add-on id>": {"state": "activated" | "bought-not-installed" | "not-activated",
@@ -53,7 +54,7 @@
       means the page cannot do that thing; it says so in a short note and changes nothing.
 
    4. Actions. The five actions below are GETs. The two writes of section 12, post_words and
-      post_create, are the only POSTs the server takes; every other address answers GET and HEAD
+      post_create, and draft_done in the drafts section are the only POSTs the server takes; every other address answers GET and HEAD
       only. Each address in "actions" already carries its own key. The page never edits what the server put in
       the address: it parses it with new URL(address, location.href) and adds its own values
       with searchParams.set, then sends GET with fetch, same origin, no body. These values:
@@ -2360,7 +2361,10 @@
      #drafts lists the drafts home_drafts.py registered, read fresh from drafts.json on every visit.
      #drafts/<project>/<draft id> opens one: a picture or video in a window over the list, a page draft
      in the frame under the draft bar, keyed as the page it drafts so its photos load the same way.
-     The page only shows: approval happens in the chat, and the session records it. */
+     Approval happens in the chat, and the session records it. The page writes one thing
+     (drafts-done-button 2026-12-11): Done takes the draft on screen off the waiting list, through
+     the keyed POST draft_done with project= and draft=, an empty body. Only that draft's status
+     changes, to "done"; the rest of its group keeps waiting. */
   var dr = { list: [], view: [], filt: 'draft', who: '', cur: null, n: 0, box: null, seq: 0, opener: null };
   var DR_KIND = { image: 'Picture', video: 'Video', page: 'Page', email: 'Email', text: 'Text' };
   /* drafts-modal 2026-12-09: one modal per project for every kind. Email and text drafts
@@ -2370,7 +2374,8 @@
   var DR_LIVE = { email: true, text: true };
   var DR_PREVIEW = /^http:\/\/127\.0\.0\.1:[0-9]{2,5}\/$/;
   if (!ICONS.play) ICONS.play = '<path d="M8 5v14l11-7z"/>';
-  var DR_STATUS = { draft: 'Draft', approved: 'Approved', 'not-approved': 'Not approved', 'not-picked': 'Not picked' };
+  var DR_STATUS = { draft: 'Draft', approved: 'Approved', 'not-approved': 'Not approved', 'not-picked': 'Not picked',
+    done: 'Done', sent: 'Sent' };
 
   function drOk(d) {
     var base = pvHere() + 'draft/';
@@ -2456,11 +2461,13 @@
     prev.id = 'dwPrev';
     var next = pvBtn('pv-ic', 'Next draft', '›');
     next.id = 'dwNext';
+    var done = pvBtn('dwdone', 'Done: take this draft off the waiting list', 'Done · take off the list');
+    done.id = 'dwDone';
     var min = pvBtn('pv-ic', 'Put away', '–');
     min.id = 'dwMin';
     var close = pvBtn('pv-ic', 'Put away', '✕');
     close.id = 'dwClose';
-    var top = add(el('div', 'pv-top'), head, tag, el('span', 'pv-sp'), cnt, prev, next, min, close);
+    var top = add(el('div', 'pv-top'), head, tag, el('span', 'pv-sp'), done, cnt, prev, next, min, close);
     var stage = el('div', 'dwstage');
     stage.id = 'dwStage';
     var info = el('div', 'dwinfo');
@@ -2472,6 +2479,7 @@
     add(box, scrim, win);
     document.body.appendChild(box);
     /* clicking outside does nothing: only – and ✕ put the draft away */
+    done.addEventListener('click', function () { drDone(); });
     min.addEventListener('click', function () { drMinimize(); });
     close.addEventListener('click', function () { drMinimize(); });
     prev.addEventListener('click', function () { drStep(-1); });
@@ -2515,6 +2523,9 @@
     $('#dwCount').textContent = drStepText();
     $('#dwPrev').disabled = drPlace() <= 0;
     $('#dwNext').disabled = drPlace() < 0 || drPlace() >= dr.view.length - 1;
+    var doneBtn = $('#dwDone');
+    doneBtn.hidden = !(ACTIONS.draft_done && d.status === 'draft');
+    doneBtn.disabled = !!dr.busy;
     var stage = $('#dwStage');
     dr.pageKey = null;
     box.classList.toggle('dwpg', d.kind === 'page' || d.kind === 'email');
@@ -2579,7 +2590,42 @@
     hint.textContent = '';
     add(hint, 'To approve it or ask for changes, answer in ', el('b', null, d.session ? d.session : 'the chat'),
       '. ' + (editable ? 'Click any text to change it; it saves as you go. ' : '') +
-      (dr.view.length > 1 ? '‹ › move to the next draft. ' : '') + '– puts it away.');
+      (dr.view.length > 1 ? '‹ › move to the next draft. ' : '') + '– puts it away.' +
+      (ACTIONS.draft_done && d.status === 'draft' ? ' “Done · take off the list” closes it once its work is finished.' : ''));
+  }
+
+  /* Done: the draft on screen leaves the waiting list. The next waiting draft of the same page
+     opens in its place, or the window closes when none is left. */
+  function drDone() {
+    var d = dr.cur, b = $('#dwDone');
+    if (!d || d.status !== 'draft' || !ACTIONS.draft_done || dr.busy) return;
+    var at = drPlace();
+    dr.busy = true;
+    if (b) b.disabled = true;
+    pvPost('draft_done', { project: d.project, draft: d.id }, '').then(function (r) {
+      dr.busy = false;
+      if (b) b.disabled = false;
+      var ok = r.status === 200 && r.doc && r.doc.ok;
+      if (!ok && r.status !== 409) {
+        toast((r.doc && r.doc.reason) || FAILED);
+        return;
+      }
+      toast(ok ? 'Taken off the list.' : 'That draft was already off the list.');
+      drLoad().then(function () {
+        if (dr.cur !== d) return;
+        var left = drSameAs(d);
+        if (!left.length) {
+          drSave(d.project, drWaiting(d.project).length ? { id: drWaiting(d.project)[0].id, min: true } : null);
+          drCloseWin();
+          drChip();
+          return;
+        }
+        dr.view = left;
+        dr.n = 0;
+        dr.cur = left[Math.min(Math.max(at, 0), left.length - 1)];
+        drDrawWin();
+      });
+    });
   }
 
   /* An email or text draft: its live preview when it answers, else the draft read only. */

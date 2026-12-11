@@ -75,6 +75,15 @@ Otherwise:
    drop a moved line, and leave other sessions' lines alone.
 5. If the project's own instructions keep a decisions file, record this
    session's decisions there too.
+6. Close this session's drafts in the Merlin home. List them with
+   `python3 -I -B <plugin-root>/skills/home/home_drafts.py list "<project folder>"`
+   (`<plugin-root>` is the merlin plugin's own folder)
+   and pick out the ones this session added that still say `draft`. For each
+   one whose work is finished (shipped, sent, decided or dropped), run
+   `home_drafts.py status "<project folder>" <draft id> done` (`sent` for an
+   email or text that went out). Name each draft still waiting, by its title,
+   in the closing report, so the person knows it stays on the list. Skip
+   this step when the session added no drafts.
 
 Record one resume pointer: the project name, its absolute folder path, where
 the full state is (the session log, or a checkpoint file), and the next

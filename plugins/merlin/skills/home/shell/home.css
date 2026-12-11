@@ -349,10 +349,10 @@ html[data-mode="light"] .nl .drn{color:#fff}
 .drmeta{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12px;color:var(--app-faint)}
 .drmeta .pill{margin-left:auto}
 .pill.drtag.draft{border-color:var(--pill-act-border);color:var(--pill-act-fg)}
-.pill.drtag.not-approved,.pill.drtag.not-picked{border-color:var(--app-rule);color:var(--app-faint)}
+.pill.drtag.not-approved,.pill.drtag.not-picked,.pill.drtag.done,.pill.drtag.sent{border-color:var(--app-rule);color:var(--app-faint)}
 .dw .dwtag{--stage:#b9e84b;color:#b9e84b;background:rgba(185,232,75,.10);border:1px solid rgba(185,232,75,.40)}
 .dw .dwtag.approved{--stage:#a5c2ff;color:#a5c2ff;background:rgba(165,194,255,.10);border-color:rgba(165,194,255,.40)}
-.dw .dwtag.not-approved,.dw .dwtag.not-picked{--stage:#9aa9c3;color:#9aa9c3;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18)}
+.dw .dwtag.not-approved,.dw .dwtag.not-picked,.dw .dwtag.done,.dw .dwtag.sent{--stage:#9aa9c3;color:#9aa9c3;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18)}
 .dwcount{font:400 11px/1 var(--label);color:var(--pv-faint);white-space:nowrap}
 .dwbody{grid-template-columns:minmax(0,1fr) 300px}
 .dwstage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
@@ -365,6 +365,11 @@ html[data-mode="light"] .nl .drn{color:#fff}
 .dwbox{padding:13px 14px;border-radius:14px;background:rgba(4,8,15,.22);border:1px solid rgba(255,255,255,.10)}
 .dwbox .lab{color:var(--pv-faint);margin-bottom:5px}
 .dwv{color:var(--pv-ink);font-size:13px;overflow-wrap:anywhere}
+.dwdone{flex:none;height:32px;padding:0 14px;border-radius:999px;font:600 12.5px/1 var(--label);cursor:pointer;
+  color:#b9e84b;background:rgba(185,232,75,.10);border:1px solid rgba(185,232,75,.55)}
+.dwdone:hover:not(:disabled){background:rgba(185,232,75,.20);color:#d4f58a}
+.dwdone:disabled{opacity:.5;cursor:default}
+.dwdone[hidden]{display:none}
 .dwhint{padding:10px 22px 14px;font-size:12px;color:var(--pv-faint);border-top:1px solid rgba(255,255,255,.08)}
 .drbar .drbar-t{color:var(--app-act)}
 .drbar .drbar-n{font:400 11px/1 var(--label);color:var(--app-faint);white-space:nowrap}

@@ -119,7 +119,7 @@ What it answers, and nothing else:
                              pane drops claude:// links a page opens itself, so the page asks the
                              server. The folder is found the same way as for __open-folder
 
-Two more actions write, and they take POST only (GET and HEAD answer 405):
+Three more actions write, and they take POST only (GET and HEAD answer 405):
 
   /h/<id>/__post-words?k=<key>&card=<card key>&post=<post id>&base=<sha256>
                              saves new words, a plain-text body of at most 32 KB, into the words
@@ -157,12 +157,20 @@ Two more actions write, and they take POST only (GET and HEAD answer 405):
                              words and posts/<card key>-<plat>.json, a record in previewer.py's
                              shape. Each is made fresh; a file or a post already there is 409,
                              and nothing is ever overwritten
+  /h/<id>/__draft-done?k=<key>&project=<project name>&draft=<draft id>
+                             the drafts window's Done button (drafts-done-button 2026-12-11):
+                             takes one waiting draft off the list. home_drafts.close finds the
+                             record again among the drafts of the manifest's own projects, reads
+                             <project>/outputs/drafts/<draft id>.json again through every file
+                             check, and changes only its "status", from "draft" to "done". A
+                             draft not on that list is 404, one no longer waiting is 409. The body
+                             is empty. Never deletes a record, never touches its group
 
-Both answer only a request the browser marks same-origin, from the Origin
+All three answer only a request the browser marks same-origin, from the Origin
 http://127.0.0.1:<this port>, with the right key and a Content-Type of text/plain;charset=utf-8,
 all checked before the body is read.
 
-Each action answers 204 when it worked; the two writes answer 200 with JSON. Each carries a key of its own: HMAC-SHA256 of the
+Each action answers 204 when it worked; the three writes answer 200 with JSON. Each carries a key of its own: HMAC-SHA256 of the
 action's label and the folder id with this computer's home secret. The proof /__merlin
 hands out is a different HMAC, over a first line no key and no folder id can start with, and
 the secret itself is never sent. A page on another website
@@ -210,11 +218,12 @@ address or none, is kept for 30 seconds per folder and add-on.
 Its own files live in ~/.merlin/home/ only: the secret (secret), the registered folders
 (folders.json), the running server (server.json), the two settings (settings.json) and a log
 (home.log) holding fixed codes, numbers and versions, never a path, a folder name or an id.
-In a business folder it writes only through the two keyed POST routes above: a post's words
-file and its .bak beside it, and the two new files of a started draft. Nothing else, ever.
+In a business folder it writes only through the three keyed POST routes above: a post's words
+file and its .bak beside it, the two new files of a started draft, and the status of one draft
+record. Nothing else, ever.
 
 It listens on 127.0.0.1, refuses any Host other than the literal 127.0.0.1 (localhost
-included), answers GET and HEAD only (POST only on the two write routes), never lists a folder
+included), answers GET and HEAD only (POST only on the three write routes), never lists a folder
 to the caller, never follows a path or a link out of where it may serve from, and never serves
 or writes a dot file or CLAUDE.md. It stops by itself after
 8 hours without a request. The hook's /__merlin probe is not counted as a request.
@@ -269,11 +278,14 @@ ACTIONS = {ACT_SETTINGS: "action:settings", ACT_OPEN_URL: "action:open-url",
            ACT_OPEN_FIELD_APP: "action:open-field-app"}
 ACTION_NAMES = {ACT_SETTINGS: "settings", ACT_OPEN_URL: "open_url", ACT_OPEN_FOLDER: "open_folder",
                 ACT_OPEN_CLAUDE: "open_claude", ACT_OPEN_FIELD_APP: "open_field_app"}
-# The two writes, POST only, kept apart from ACTIONS so the GET action route never takes them.
+# The three writes, POST only, kept apart from ACTIONS so the GET action route never takes them.
 ACT_POST_WORDS = "__post-words"
 ACT_POST_CREATE = "__post-create"
-POST_ACTIONS = {ACT_POST_WORDS: "action:post-words", ACT_POST_CREATE: "action:post-create"}
-POST_ACTION_NAMES = {ACT_POST_WORDS: "post_words", ACT_POST_CREATE: "post_create"}
+ACT_DRAFT_DONE = "__draft-done"
+POST_ACTIONS = {ACT_POST_WORDS: "action:post-words", ACT_POST_CREATE: "action:post-create",
+                ACT_DRAFT_DONE: "action:draft-done"}
+POST_ACTION_NAMES = {ACT_POST_WORDS: "post_words", ACT_POST_CREATE: "post_create",
+                     ACT_DRAFT_DONE: "draft_done"}
 CARD_KEY = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z]{2,4}-[0-9]{1,2}\Z")
 POST_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,159}\Z")
 POST_BODY_MAX = 32 * 1024
@@ -1327,7 +1339,7 @@ class Handler(BaseHTTPRequestHandler):
     do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_TRACE = do_CONNECT = not_allowed
 
     def do_POST(self):
-        """Only the two keyed writes take a POST; every other address answers as before."""
+        """Only the three keyed writes take a POST; every other address answers as before."""
         self.server.touch()
         try:
             self.post_write()
@@ -1699,7 +1711,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def post_write(self):
         """POST /h/<id>/__post-words?k=<key>&card=<card key>&post=<post id>&base=<sha256> and
-        POST /h/<id>/__post-create?k=<key>&card=<card key>&plat=<platform>&when=<text>. Every
+        POST /h/<id>/__post-create?k=<key>&card=<card key>&plat=<platform>&when=<text> and
+        POST /h/<id>/__draft-done?k=<key>&project=<project name>&draft=<draft id>. Every
         check of the request runs before its body is read, and home_posts runs every check of
         the files before it writes. Any other POST answers 405, as it always has."""
         if not self.host_ok():
@@ -1736,7 +1749,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(400, "bad request")
         hp = home_posts()
         try:
-            if act == ACT_POST_WORDS:
+            if act == ACT_DRAFT_DONE:
+                if body:
+                    return self.refuse(400, "bad request")
+                with self.server.posts_lock:
+                    doc = home_drafts().close(business, q.get("project", ""), q.get("draft", ""), home_data(), hp)
+            elif act == ACT_POST_WORDS:
                 with self.server.posts_lock:
                     doc = hp.save_words(business, home_data(), q.get("card", ""), q.get("post", ""),
                                         q.get("base", ""), body, replace_retry)

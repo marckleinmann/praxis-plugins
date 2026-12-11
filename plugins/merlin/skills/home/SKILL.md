@@ -88,7 +88,7 @@ home's own Marketing page opens over that page's Assets tab; any other draft ope
 project's page; an email or text draft opens over its project's page. Clicking outside the window
 or pressing Esc does nothing. – and ✕ put it away as a chip in the corner of that page only
 ("2 drafts waiting · <project>"); the chip stays, also after a reload, until every draft of that
-page is answered. There is no list of drafts. The drafts command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
+page is off the waiting list. There is no list of drafts. The drafts command is `<plugin-root>/skills/home/home_drafts.py`, written `<drafts>` below.
 
 1. Register it: `python3 -I -B "<drafts>" add "<project folder>" --kind image|video|page --file
    "<full path>" --title "<what it is, in plain words>"`. Add more `--file` for several pictures
@@ -110,9 +110,24 @@ page is answered. There is no list of drafts. The drafts command is `<plugin-roo
 4. When the person answers, record it: `python3 -I -B "<drafts>" status "<project folder>"
    <draft id> approved|not-approved`. Approving one draft of a group takes the others in that
    group off the waiting list (they become "not picked").
+5. When a draft's work is finished, close it: `status "<project folder>" <draft id> done`, or
+   `sent` once an email or text went out (send-email and draft-text do this after a live send).
 
-The command writes only in the project's own `outputs/drafts/` folder. The home only reads it.
-The drafts window writes nothing and sends nothing: an email or text preview inside it saves the
+How a draft leaves the waiting list. Only a draft whose status is "draft" waits:
+
+- **Approved** or **Not approved:** the session records the person's answer (step 4).
+- **Not picked:** the other drafts of a group, when one of them is approved.
+- **Done:** the person pressed **Done** at the top of the drafts window, or a session closed it
+  (step 5; save-and-close does this for the session's own drafts). Done closes that one draft;
+  the rest of its group keep waiting.
+- **Sent:** an email or text went out. The home also reads a draft whose `.md` says
+  `status: sent` as sent, without a session step.
+
+No draft record is ever deleted.
+
+The command writes only in the project's own `outputs/drafts/` folder. The home writes there
+only when the person presses Done, and then only that draft's status. The drafts window sends
+nothing: an email or text preview inside it saves the
 person's edits to the draft file, as it does in its own tab. Before any send, read the draft file
 again and show its final words in the chat.
 

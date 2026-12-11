@@ -12,7 +12,7 @@ page it belongs to (drafts-popover 2026-12-09, drafts-modal 2026-12-09):
     python3 home_drafts.py add "<project folder>" --kind email|text --file <draft .md>
                               --url http://127.0.0.1:<port>/ --title "<words>"
                               [--session "<session title>"]
-    python3 home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved
+    python3 home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved|done|sent
     python3 home_drafts.py list "<any folder in the business folder>"
 
 `add` writes one record and prints the part of the home address that opens it,
@@ -26,7 +26,7 @@ A draft is one JSON record per thing shown for approval, in
      "kind": "image"|"video"|"page"|"email"|"text",
      "files": ["<full path>", ...], "client": "<linked entry name>" (optional),
      "draft_of": "<add-on id>" (page drafts, optional), "made": "<ISO time>",
-     "status": "draft"|"approved"|"not-approved"|"not-picked", "note": "<words>" (optional),
+     "status": "draft"|"approved"|"not-approved"|"not-picked"|"done"|"sent", "note": "<words>" (optional),
      "group": "<group id>" (optional), "session": "<title of the session to answer in>" (optional),
      "url": "http://127.0.0.1:<port>/" (email and text drafts: the live preview that edits it)}
 
@@ -40,12 +40,26 @@ Options for one decision share a group (`add --group <id>`). When one of them is
 becomes "not-picked" in the same step, so it leaves the waiting list: once a draft is picked,
 the remaining ones disappear (2026-12-08).
 
+How a draft leaves the waiting list (drafts-done-button 2026-12-11). Only "draft" waits:
+  approved, not-approved  the session records the person's answer with `status`
+  not-picked              the other drafts of a group when one of them is approved
+  done                    the person pressed Done in the drafts window (close(), through the
+                          server's keyed __draft-done route), or a session ran `status ... done`
+                          because the draft's task is finished. Done closes that one draft only;
+                          the rest of its group keep waiting, because a group is sometimes a set
+                          of separate items rather than rival options
+  sent                    an email or text went out: send-email and draft-text run `status ... sent`
+                          after a live send, and records() reports any email or text draft whose
+                          .md frontmatter says `status: sent` as sent without writing anything, so
+                          one sent outside those skills leaves the list too
+
 Every file a record names must lie inside the business folder: a picture or video by its type
 (home_posts.MEDIA_TYPES), at most MEDIA_LIMIT bytes; a page one .html file of at most
 home_data.PAGE_LIMIT bytes, served under the same locked-down header as every home page. Nothing
 in a record is trusted: every field is type checked and every path checked again on every
-request, and no full path is ever sent to the page. The server only reads drafts. This command
-writes only inside a project's own outputs/drafts/ folder.
+request, and no full path is ever sent to the page. The server writes one thing here: a waiting
+draft's status, from "draft" to "done", through close(), and nothing else in the record. This
+command writes only inside a project's own outputs/drafts/ folder. No record is ever deleted.
 """
 import datetime
 import importlib.util
@@ -64,7 +78,8 @@ LIVE_KINDS = ("email", "text")   # shown through a live preview on this computer
 PREVIEW_URL = re.compile(r"\Ahttp://127\.0\.0\.1:([0-9]{2,5})/\Z")
 SESSION_MAX = 80
 MD_LIMIT = 1024 * 1024   # bytes: the most an email or text draft .md may hold
-STATUSES = ("draft", "approved", "not-approved", "not-picked")
+STATUSES = ("draft", "approved", "not-approved", "not-picked", "done", "sent")
+SENT_LINE = re.compile(r"\Astatus[ \t]*:[ \t]*[\"']?sent[\"']?[ \t]*\Z", re.IGNORECASE)
 GROUP_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,59}\Z")
 MAX_RECORDS = 400
 MAX_FILES = 40
@@ -194,6 +209,26 @@ def file_check(rec, n, biz, hd, hp):
     return found[0], found[1], hp.MEDIA_TYPES[os.path.splitext(found[0])[1].lower()]
 
 
+def md_sent(rec, biz, hd, hp):
+    """True when an email or text draft's .md opens with a frontmatter block holding `status: sent`.
+    The file goes through every check of the /view route; any failure reads as not sent."""
+    if rec["kind"] not in LIVE_KINDS:
+        return False
+    found = file_check(rec, 0, biz, hd, hp)
+    data = hp.read_checked(found[0], found[1], MD_LIMIT) if found else None
+    if data is None:
+        return False
+    lines = data.decode("utf-8", "replace").lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return False
+    for line in lines[1:200]:
+        if line.strip() == "---":
+            return False
+        if SENT_LINE.match(line.strip()):
+            return True
+    return False
+
+
 def records(business, hd=None, hp=None):
     """(business real path, [record]) for every usable draft of the business folder's projects,
     newest first. Each record carries "project" (its name) and "folder" (its real folder)."""
@@ -227,6 +262,8 @@ def records(business, hd=None, hp=None):
                 continue
             rec["project"] = pname
             rec["folder"] = project
+            if rec["status"] == "draft" and md_sent(rec, biz, hd, hp):
+                rec["status"] = "sent"   # sent outside the skills: closed, nothing written
             out.append(rec)
     out.sort(key=lambda r: (r["made"], r["project"], r["id"]), reverse=True)
     return biz, out
@@ -239,6 +276,34 @@ def find(business, project, did, hd=None, hp=None):
         if r["project"] == project and r["id"] == did:
             return biz, r
     return biz, None
+
+
+def close(business, project, did, hd=None, hp=None):
+    """The home's Done button: PROJECT's waiting draft DID becomes "done". Only the status field
+    changes; every other field is written back as it was read. Raises home_posts.Refused
+    (404 no such draft on the project list, 409 not waiting). Returns {"ok", "id", "status"}."""
+    if hd is None or hp is None:
+        hd, hp = mods()
+    if not isinstance(did, str) or not DRAFT_ID.match(did) or not isinstance(project, str) or not project:
+        raise hp.Refused(404, "That draft is not there.")
+    _biz, rec = find(business, project, did, hd, hp)
+    if rec is None:
+        raise hp.Refused(404, "That draft is not there.")
+    found = hp.checked_file(os.path.join(rec["folder"], *DRAFTS_DIR, did + ".json"), rec["folder"],
+                            (".json",), hp.RECORD_BYTES)
+    data = hp.read_checked(found[0], found[1], hp.RECORD_BYTES) if found else None
+    try:
+        doc = json.loads(data.decode("utf-8")) if data is not None else None
+    except ValueError:
+        doc = None
+    now = clean(doc, did)
+    if now is None:
+        raise hp.Refused(404, "That draft is not there.")
+    if now["status"] != "draft" or rec["status"] != "draft":
+        raise hp.Refused(409, "That draft is no longer waiting.", {"status": rec["status"]})
+    doc["status"] = "done"
+    write_record(found[0], doc)
+    return {"ok": True, "id": did, "status": "done"}
 
 
 def public(rec, biz, fid, quote, hd=None, hp=None):
@@ -372,7 +437,7 @@ def cmd_add(folder, opts, now=None):
 def cmd_status(folder, did, status):
     hd, hp = mods()
     if status not in STATUSES:
-        raise SystemExit("Merlin drafts: the status must be draft, approved or not-approved.")
+        raise SystemExit("Merlin drafts: the status must be draft, approved, not-approved, done or sent.")
     if not DRAFT_ID.match(did or ""):
         raise SystemExit("Merlin drafts: %r is not a draft id." % did)
     biz = business_of(folder, hd)
@@ -434,7 +499,7 @@ USAGE = ('usage: home_drafts.py add "<project folder>" --kind image|video|page -
          '[--session "<session title>"]\n'
          '       home_drafts.py add "<project folder>" --kind email|text --file <draft .md> '
          '--url http://127.0.0.1:<port>/ --title "<words>" [--session "<session title>"]\n'
-         '       home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved\n'
+         '       home_drafts.py status "<project folder>" <draft id> draft|approved|not-approved|done|sent\n'
          '       home_drafts.py list "<folder>"')
 
 
