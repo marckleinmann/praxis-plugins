@@ -4,11 +4,13 @@
 
    1. Files. home.html loads home.css, home.js, fonts.css and the two logo files
       (merlin-logo-master-dark.svg, merlin-logo-master-light.svg) by relative address from its
-      own folder. The page asks no other host for anything, ever.
+      own folder. The page asks no other host for anything, with one exception: the Guides
+      window frames https://www.praxisatwork.com/guides (2026-12-11), and the server's page
+      header allows that one site as a frame, nothing else.
 
    2. First paint. home.html ships as
-          <html lang="en" data-mode="dark" data-layout="top" data-rail="closed">
-      The server may rewrite the two values data-mode="dark|light" and data-layout="top|side"
+          <html lang="en" data-mode="light" data-layout="top" data-rail="closed">
+      The server may rewrite the two values data-mode="light|dark" and data-layout="top|side"
       when it serves home.html, to the saved look and menu position. Nothing else in the file
       is rewritten. This script applies the saved settings from data.json as well.
 
@@ -287,9 +289,67 @@
     }
   };
 
+  /* The sales card over a locked add-on's sample (free-home-first-view, 2026-12-11). The words were
+     approved on 2026-12-11 after a builder and a trade contractor review. Every line names
+     something the add-on does today; "soon" lists what is coming. An add-on with "audiences" gets a
+     switch, one set of lines and one landing page each. A url must start with SITE. */
+  var SELL = {
+    construction: {
+      kicker: 'Merlin for Construction · add-on',
+      title: 'An AI assistant for each office job.',
+      audiences: [
+        { id: 'builder', label: 'Builder', go: 'See Merlin for builders', url: SITE + 'construction/builders',
+          lead: 'Each one takes the typing and retyping off your team, so the day goes to the jobs, not the paperwork. Behind this card is a sample job.',
+          today: [
+            ['Morning briefing', 'Every job, each morning: bills waiting, what is running late, what needs you.'],
+            ['Takeoff assistant', 'Counts the windows and doors on the plans.'],
+            ['Bid and contract assistant', 'Builds bid packages, compares the bids side by side, drafts your subcontracts.'],
+            ['Accounting assistant', 'Files sub invoices from your email and drafts the QuickBooks bill. Nobody types it twice.'],
+            ['Scheduling assistant', 'Builds the job schedule, and moves the tasks after it when something runs late.'],
+            ['Project manager assistant', 'Writes the daily log from your notes and photos, and drafts follow-ups to subs and suppliers.']] },
+        { id: 'trade', label: 'Trade contractor', go: 'See Merlin for trade contractors', url: SITE + 'construction/trades',
+          lead: 'Built for trade contractors: from the builder\u2019s plans to getting paid. Each one takes the typing and retyping off your office. Behind this card is a sample job.',
+          today: [
+            ['Owner\u2019s assistant', 'Drafts your emails to builders and suppliers and keeps your task list.'],
+            ['Bid assistant', 'Prices your bid from the builder\u2019s plans.'],
+            ['Takeoff assistant', 'Counts the windows and doors on the plans.'],
+            ['Buyout assistant', 'Writes one purchase order per supplier from your bid, and tracks each delivery.'],
+            ['Contract assistant', 'Reads the builder\u2019s subcontract and flags the risky clauses, with the page.'],
+            ['Billing assistant', 'Builds your pay application with retainage, and puts the invoice in QuickBooks.']] }
+      ]
+    },
+    marketing: {
+      kicker: 'Merlin for Marketing · add-on',
+      title: 'Your marketing team, in one place.',
+      lead: 'Turn your job photos into posts, ads and videos, put them out on a schedule, and see what brings in work. Behind this card is a sample business.',
+      today: [
+        ['Photo editing', 'Fixes the lighting and dresses up your job and architectural photos.'],
+        ['Photo to video', 'Turns a still photo into a short video clip.'],
+        ['Social posting', 'Schedules your posts on your own accounts.'],
+        ['Ads', 'Builds, runs and reads your Facebook and Instagram ads.'],
+        ['Campaign plans', 'Plans a campaign: every post, every video and the words for each channel.'],
+        ['Lead follow-up', 'Drafts a reply to every lead from your ads, for you to send.']],
+      soon: ['Video from a written idea (Higgsfield)', 'Posting through Postiz', 'Google ads and analytics', 'One report across every channel'],
+      works: 'Works with fal.ai · Blotato · Facebook and Instagram',
+      go: 'See Merlin for Marketing', url: SITE + 'marketing'
+    },
+    training: {
+      kicker: 'Merlin Training · add-on',
+      title: 'Train new hires from a text message.',
+      lead: 'New hires get a link by text: no app, no password. You see their scores here as they come in. Behind this card is a sample with made-up people.',
+      today: [
+        ['Lessons', 'Short lessons they open on their phone.'],
+        ['Tests with drawings', 'Questions with the drawing right in them.'],
+        ['Daily check-ins', 'A short check-in each day.'],
+        ['Recurring cards', 'Cards like OSHA, and which ones are coming due.'],
+        ['Live scores', 'Every trainee\u2019s scores on one page.']],
+      tryit: true
+    }
+  };
+
   var DATA = null;
   var HOME = null;
-  var SETTINGS = { menu: 'top', look: 'dark' };
+  var SETTINGS = { menu: 'top', look: 'light' };
   var ACTIONS = {};
   var PAGES = {};
   var LINKED = [];
@@ -1149,6 +1209,7 @@
     var top = $('#sharedTop'), pop = $('#sharedPop'), bar = $('.topbar');
     if (top) top.hidden = !on;
     if (bar) bar.classList.toggle('with-shared', on);
+    fitBar();
     if (pop) {
       pop.textContent = '';
       if (on) { add(pop, el('div', 'cl-h', 'Shared with you')); sharedRows(pop, false); }
@@ -1496,30 +1557,164 @@
 
   function drawBanner(a, pre, chosen) {
     var bar = $('#prebar');
-    bar.hidden = !pre;
+    var locked = !!pre && a.state !== 'activated' && a.state !== 'bought-not-installed';
+    /* A locked add-on gets the sales card over its dimmed sample instead of the bar
+       (free-home-first-view, 2026-12-11). The bar stays for "is on" and "bought, not installed". */
+    bar.hidden = !pre || locked;
     $('#framewrap').classList.toggle('pre', !!pre);
+    $('#framewrap').classList.toggle('sold', locked);
     drawSwitch(a, pre, chosen);
+    /* the sample switch sits in the card when the card shows, in the bar otherwise */
+    var seg = $('#segSample');
+    var home = locked ? $('#sellSamp') : bar;
+    if (seg && home && seg.parentNode !== home) {
+      if (locked) home.appendChild(seg); else bar.insertBefore(seg, $('#preGo'));
+    }
+    drawSell(locked ? a : null);
     bar.classList.toggle('on', !!pre && a.state === 'activated');
-    if (!pre) return;
+    if (!pre || locked) return;
     var words = ADDON_WORDS[a.id] || {};
     var go = $('#preGo');
     if (a.state === 'activated') {
       $('#preT').textContent = a.name + ' is on.';
       $('#preS').textContent = words.on || '';
       go.hidden = true;
-    } else if (a.state === 'bought-not-installed') {
+    } else {
       $('#preT').textContent = a.name + ' is part of your account but not installed on this computer.';
       $('#preS').textContent = 'Say: install my Praxis tools.';
       go.hidden = true;
-    } else {
-      $('#preT').textContent = a.name + ' is not activated for your account.';
-      $('#preS').textContent = words.sample || '';
-      var page = typeof a.product_page === 'string' && a.product_page.indexOf(SITE) === 0 ? a.product_page : null;
-      go.hidden = !page;
-      $('#preGo span').textContent = 'See ' + a.name;
-      go.dataset.url = page || '';
     }
     $('#preS').hidden = !$('#preS').textContent;
+  }
+
+  /* ---------------------------------------------------------------- the sales card */
+
+  var sellState = { addon: null, aud: null, trying: false };
+
+  function sellWords(a) {
+    var w = SELL[a.id];
+    if (w) return w;
+    var x = ADDON_WORDS[a.id] || {};
+    return { kicker: a.name + ' · add-on', title: a.name, lead: x.blurb || x.sample || '', today: [],
+      go: 'See ' + a.name, url: a.product_page };
+  }
+
+  function drawSell(a) {
+    var box = $('#sell');
+    if (sellState.trying) { sellState.trying = false; $('#sellBack').hidden = true; }
+    $('#dimfade').hidden = !a;
+    box.hidden = !a;
+    sellState.addon = a ? a.id : null;
+    if (!a) return;
+    var w = sellWords(a);
+    var auds = Array.isArray(w.audiences) ? w.audiences : null;
+    var aud = null;
+    if (auds) {
+      aud = auds.filter(function (x) { return x.id === sellState.aud; })[0] || auds[0];
+      sellState.aud = aud.id;
+    }
+    var part = aud || w;
+    $('#sellK').textContent = w.kicker || '';
+    $('#sellT').textContent = w.title || '';
+    $('#sellL').textContent = part.lead || w.lead || '';
+    var sw = $('#sellAud');
+    sw.textContent = '';
+    sw.hidden = !auds;
+    (auds || []).forEach(function (x) {
+      var b = el('button', null, x.label);
+      b.type = 'button';
+      b.dataset.v = x.id;
+      b.setAttribute('aria-pressed', x.id === aud.id ? 'true' : 'false');
+      sw.appendChild(b);
+    });
+    var ul = $('#sellToday');
+    ul.textContent = '';
+    (part.today || []).forEach(function (r) { ul.appendChild(add(el('li'), el('b', null, r[0] + '.'), document.createTextNode(' ' + r[1]))); });
+    var soon = Array.isArray(w.soon) ? w.soon : [];
+    $('#sellSoonBox').hidden = !soon.length;
+    $('#sellCols').classList.toggle('one', !soon.length);
+    var sl = $('#sellSoon');
+    sl.textContent = '';
+    soon.forEach(function (s) { sl.appendChild(el('li', null, s)); });
+    $('#sellWorks').textContent = w.works || '';
+    $('#sellWorks').hidden = !w.works;
+    $('#sellSamp').hidden = !$('#sellSamp').querySelector('button');
+    var url = typeof part.url === 'string' && part.url.indexOf(SITE) === 0 ? part.url :
+      (typeof w.url === 'string' && w.url.indexOf(SITE) === 0 ? w.url : null);
+    /* The landing page opens in the computer's own browser through the server (openAddress), the
+       route the Guides window's "Open in tab" takes. The Claude pane loads a new-tab link or a
+       window.open in the home's own tab, so the home would be gone (click test, 2026-12-11). */
+    var go = $('#sellGo');
+    go.hidden = !url;
+    go.dataset.url = url || '';
+    $('#sellGo span').textContent = part.go || w.go || '';
+    $('#sellTry').hidden = !(w.tryit && a.samples && a.samples.length);
+  }
+
+  /* "Open the sample training app": the card and the dimming step aside and the sample works in
+     place, clickable; "Show what it does" brings the card back. Leaving the page puts it back. */
+  function sellTry(on) {
+    var a = addonById(sellState.addon);
+    if (!a) return;
+    var f = $('#framewrap iframe');
+    sellState.trying = !!on;
+    $('#sell').hidden = !!on;
+    $('#dimfade').hidden = !!on;
+    $('#framewrap').classList.toggle('sold', !on);
+    $('#framewrap').classList.toggle('pre', !on);
+    $('#sellBack').hidden = !on;
+    if (f) {
+      if (on) { f.removeAttribute('inert'); f.tabIndex = 0; } else { f.setAttribute('inert', ''); f.tabIndex = -1; }
+    }
+  }
+
+  /* ---------------------------------------------------------------- the Guides window */
+
+  var gwOpener = null;
+
+  function gwOpen() {
+    var box = $('#gw');
+    if (!box) { openAddress(GUIDES); return; }
+    gwOpener = document.activeElement;
+    var body = $('#gwBody');
+    if (!body.querySelector('iframe')) {
+      var f = document.createElement('iframe');
+      f.title = 'Praxis guides';
+      f.src = GUIDES;
+      f.setAttribute('referrerpolicy', 'no-referrer');
+      body.appendChild(f);
+    }
+    box.hidden = false;
+    requestAnimationFrame(function () { box.classList.add('on'); });
+    var t = $('#gwTab');
+    if (t && t.focus) t.focus();
+  }
+
+  function gwClose() {
+    var box = $('#gw');
+    if (!box || box.hidden) return false;
+    box.classList.remove('on');
+    box.hidden = true;
+    if (gwOpener && gwOpener.focus) gwOpener.focus();
+    gwOpener = null;
+    return true;
+  }
+
+  /* ---------------------------------------------------------------- the top menu fits its width */
+
+  /* The top menu measures itself and drops words in steps until everything fits: "full" (every
+     word), "compact" (only the page you are on keeps its word), "icons" (no words, smaller logo).
+     It replaced the fixed 620px and 780px rules, which left Guides half off the edge of a
+     640px pane (free-home-first-view, 2026-12-11). */
+  var FITS = ['full', 'compact', 'icons'];
+
+  function fitBar() {
+    var bar = $('.topbar');
+    if (!bar || !bar.setAttribute || typeof bar.scrollWidth !== 'number') return;
+    for (var i = 0; i < FITS.length; i++) {
+      bar.setAttribute('data-fit', FITS[i]);
+      if (bar.scrollWidth <= bar.clientWidth + 1) return;
+    }
   }
 
   /* ---------------------------------------------------------------- the post window (section 12) */
@@ -1696,7 +1891,10 @@
     next.id = 'pvNext';
     var close = pvBtn('pv-ic', 'Close', '✕');
     close.id = 'pvClose';
-    add(top, head, tag, el('span', 'pv-sp'), chan, surf, prev, next, close);
+    var big = pvBtn('pv-ic', 'Full screen: zoom in and move around', '⤢');
+    big.id = 'pvBig';
+    big.hidden = true;
+    add(top, head, tag, el('span', 'pv-sp'), chan, surf, big, prev, next, close);
 
     var body = el('div', 'pv-body');
     var left = el('div', 'pv-left');
@@ -1771,6 +1969,7 @@
     close.addEventListener('click', function () { pvClose(); });
     prev.addEventListener('click', function () { pvStep(-1); });
     next.addEventListener('click', function () { pvStep(1); });
+    big.addEventListener('click', pvBig);
     chan.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b) return;
@@ -1795,7 +1994,7 @@
   }
 
   function pvKeys(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pvClose(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!zvClose()) pvClose(); return; }
     if (e.key !== 'Tab') return;
     var list = $$('#pvWin button, #pvWin textarea, #pvWin [tabindex]').filter(function (n) {
       return !n.disabled && !n.hidden && n.offsetParent !== null;
@@ -2036,11 +2235,14 @@
       $('#pvBar').hidden = false;
       pvVideoWire(v);
     } else {
-      var img = el('img', 'pv-media');
+      var img = el('img', 'pv-media zoomable');
       img.alt = m.name ? String(m.name) : '';
+      img.title = 'Click for full screen';
       img.src = url;
+      img.addEventListener('click', pvBig);
       shot.appendChild(img);
     }
+    $('#pvBig').hidden = !(url && !m.video);
     if (s.reel && post) {
       var ov = el('div', 'pv-ov');
       var cap = el('div', 'pv-cap');
@@ -2055,6 +2257,14 @@
     $('#pvTrack').hidden = $('#pvTime').hidden = $('#pvPlay').hidden = $('#pvSound').hidden = !isVid;
     pvCap();
     pvFit();
+  }
+
+  /* zoom-viewer 2026-12-11 */
+  function pvBig() {
+    var media = pv.post && Array.isArray(pv.post.media) ? pv.post.media : [];
+    var m = media[pv.media];
+    var url = m && !m.video ? pvMediaUrl(pv.key, m) : null;
+    if (url) zvOpen('image', url, m.name ? String(m.name) : '');
   }
 
   function pvMedia(d) {
@@ -2367,6 +2577,267 @@
      changes, to "done"; the rest of its group keeps waiting. */
   var dr = { list: [], view: [], filt: 'draft', who: '', cur: null, n: 0, box: null, seq: 0, opener: null };
   var DR_KIND = { image: 'Picture', video: 'Video', page: 'Page', email: 'Email', text: 'Text' };
+  /* ---------------------------------------------------------------- zoom viewer (zoom-viewer 2026-12-11)
+     A picture or a page draft opens over the whole window from the drafts window or the post
+     preview: ⤢ or a click on the picture. Zoom with + and −, the wheel, a pinch or a double click;
+     drag to move around. "Whole screen" also asks the browser for the screen, where it allows it. */
+  var zv = { box: null, open: false, kind: null, s: 1, x: 0, y: 0, nw: 0, nh: 0, fitted: true, opener: null, drag: null, pts: {} };
+  var ZV_MIN = 0.05, ZV_MAX = 10;
+
+  function zvBuild() {
+    if (zv.box) return zv.box;
+    var box = el('div', 'zv');
+    box.id = 'zv';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Full screen view');
+    var stage = el('div', 'zv-stage');
+    stage.id = 'zvStage';
+    var title = el('div', 'zv-title');
+    title.id = 'zvTitle';
+    var out = pvBtn('zv-b', 'Zoom out', '−');
+    var pct = pvBtn('zv-pct', 'Fit to the screen', '100%');
+    pct.id = 'zvPct';
+    var inn = pvBtn('zv-b', 'Zoom in', '+');
+    var one = pvBtn('zv-t', 'Actual size', '1:1');
+    one.id = 'zvOne';
+    var fs = pvBtn('zv-t', 'Fill the whole screen', 'Whole screen');
+    fs.id = 'zvFs';
+    var x = pvBtn('zv-b', 'Close full screen', '✕');
+    x.id = 'zvClose';
+    var bar = add(el('div', 'zv-bar'), out, pct, inn, one, fs, x);
+    var hint = el('div', 'zv-hint');
+    hint.id = 'zvHint';
+    add(box, stage, title, bar, hint);
+    document.body.appendChild(box);
+    zv.box = box;
+
+    out.addEventListener('click', function () { zvStep(1 / 1.25); });
+    inn.addEventListener('click', function () { zvStep(1.25); });
+    pct.addEventListener('click', zvFit);
+    one.addEventListener('click', function () { zvSet(1); });
+    x.addEventListener('click', function () { zvClose(); });
+    fs.addEventListener('click', zvScreen);
+    fs.hidden = !box.requestFullscreen;
+    document.addEventListener('fullscreenchange', function () {
+      fs.textContent = document.fullscreenElement === box ? 'Leave whole screen' : 'Whole screen';
+      setTimeout(zvResize, 60);
+    });
+    box.addEventListener('keydown', zvKeys);
+    stage.addEventListener('wheel', zvWheel, { passive: false });
+    stage.addEventListener('pointerdown', zvDown);
+    stage.addEventListener('pointermove', zvMove);
+    stage.addEventListener('pointerup', zvUp);
+    stage.addEventListener('pointercancel', zvUp);
+    stage.addEventListener('dblclick', zvDouble);
+    window.addEventListener('resize', zvResize);
+    return box;
+  }
+
+  /* KIND: 'image' or 'page'. URL: a file the drafts window or the post preview already shows. */
+  function zvOpen(kind, url, name) {
+    if (!url) return;
+    var box = zvBuild();
+    var stage = $('#zvStage');
+    var a = document.activeElement;
+    zv.opener = a && a !== document.body ? a : null;
+    zv.open = true;
+    zv.kind = kind;
+    zv.pts = {};
+    zv.drag = null;
+    stage.textContent = '';
+    box.classList.toggle('page', kind === 'page');
+    $('#zvTitle').textContent = name || '';
+    $('#zvOne').hidden = kind === 'page';
+    if (kind === 'page') {
+      var fr = el('iframe', 'zv-page');
+      fr.id = 'zvFrame';
+      fr.title = name || 'Page';
+      fr.src = url;
+      stage.appendChild(fr);
+      $('#zvHint').textContent = '+ and − zoom the page. Scroll inside it to move around. Esc closes.';
+      box.hidden = false;
+      zv.s = 1;
+      zvPage();
+    } else {
+      var img = el('img', 'zv-img');
+      img.id = 'zvImg';
+      img.alt = name || '';
+      img.draggable = false;
+      $('#zvHint').textContent = 'Scroll or pinch to zoom. Drag to move around. Double click to zoom in or fit. Esc closes.';
+      box.hidden = false;
+      img.addEventListener('load', function () {
+        if (!zv.open || $('#zvImg') !== img) return;
+        zv.nw = img.naturalWidth || 1;
+        zv.nh = img.naturalHeight || 1;
+        zvFit();
+      });
+      img.src = url;
+      stage.appendChild(img);
+    }
+    var c = $('#zvClose');
+    if (c && c.focus) c.focus();
+  }
+
+  /* Returns true when it closed something, so Esc stops here. */
+  function zvClose() {
+    if (!zv.open) return false;
+    zv.open = false;
+    if (document.fullscreenElement === zv.box && document.exitFullscreen) {
+      try { document.exitFullscreen().catch(function () {}); } catch (e) { /* already out */ }
+    }
+    zv.box.hidden = true;
+    $('#zvStage').textContent = '';
+    var back = zv.opener;
+    zv.opener = null;
+    if (back && back.isConnected && back.focus) { try { back.focus(); } catch (e) { /* gone */ } }
+    return true;
+  }
+
+  function zvScreen() {
+    var box = zv.box;
+    if (document.fullscreenElement === box) {
+      try { document.exitFullscreen().catch(function () {}); } catch (e) { /* already out */ }
+      return;
+    }
+    try {
+      box.requestFullscreen().then(null, function () {
+        $('#zvHint').textContent = 'This window cannot take the whole screen here. It already fills the window.';
+      });
+    } catch (e) { /* not allowed here */ }
+  }
+
+  function zvRect() { return $('#zvStage').getBoundingClientRect(); }
+
+  function zvLabel() {
+    var p = $('#zvPct');
+    if (p) p.textContent = Math.round(zv.s * 100) + '%';
+  }
+
+  function zvPage() {
+    var fr = $('#zvFrame');
+    if (!fr) return;
+    var r = zvRect();
+    fr.style.width = (r.width / zv.s) + 'px';
+    fr.style.height = (r.height / zv.s) + 'px';
+    fr.style.transform = 'scale(' + zv.s + ')';
+    zvLabel();
+  }
+
+  function zvClamp() {
+    var r = zvRect(), w = zv.nw * zv.s, h = zv.nh * zv.s;
+    zv.x = w <= r.width ? (r.width - w) / 2 : Math.min(0, Math.max(r.width - w, zv.x));
+    zv.y = h <= r.height ? (r.height - h) / 2 : Math.min(0, Math.max(r.height - h, zv.y));
+  }
+
+  function zvApply() {
+    var img = $('#zvImg');
+    if (!img) return;
+    zvClamp();
+    img.style.width = zv.nw + 'px';
+    img.style.height = zv.nh + 'px';
+    img.style.transform = 'translate(' + zv.x + 'px,' + zv.y + 'px) scale(' + zv.s + ')';
+    zvLabel();
+  }
+
+  function zvFitScale() {
+    var r = zvRect();
+    return Math.min(r.width / zv.nw, r.height / zv.nh);
+  }
+
+  function zvFit() {
+    if (zv.kind === 'page') { zv.s = 1; zvPage(); return; }
+    if (!zv.nw) return;
+    zv.s = zvFitScale();
+    zv.fitted = true;
+    zvApply();
+  }
+
+  /* Zoom to NS around the point CX, CY inside the stage (its middle when left out). */
+  function zvZoom(ns, cx, cy) {
+    ns = Math.max(ZV_MIN, Math.min(ZV_MAX, ns));
+    if (zv.kind === 'page') { zv.s = Math.max(0.25, Math.min(4, ns)); zvPage(); return; }
+    if (!zv.nw) return;
+    var r = zvRect();
+    if (cx === undefined) { cx = r.width / 2; cy = r.height / 2; }
+    zv.x = cx - (cx - zv.x) * (ns / zv.s);
+    zv.y = cy - (cy - zv.y) * (ns / zv.s);
+    zv.s = ns;
+    zv.fitted = false;
+    zvApply();
+  }
+
+  function zvStep(f) { zvZoom(zv.s * f); }
+  function zvSet(s) { zvZoom(s); }
+
+  function zvResize() {
+    if (!zv.open) return;
+    if (zv.kind === 'page') zvPage();
+    else if (zv.fitted) zvFit();
+    else zvApply();
+  }
+
+  function zvKeys(e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zvClose(); return; }
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zvStep(1.25); return; }
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); zvStep(1 / 1.25); return; }
+    if (e.key === '0') { e.preventDefault(); zvFit(); return; }
+    if (e.key === 'Tab') {
+      var list = $$('#zv button').filter(function (n) { return !n.hidden; });
+      var first = list[0], last = list[list.length - 1], at = document.activeElement;
+      if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    }
+  }
+
+  function zvWheel(e) {
+    if (zv.kind !== 'image') return;
+    e.preventDefault();
+    var r = zvRect();
+    var f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025));
+    zvZoom(zv.s * f, e.clientX - r.left, e.clientY - r.top);
+  }
+
+  function zvDown(e) {
+    if (zv.kind !== 'image') return;
+    zv.pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) { /* fine */ }
+    e.currentTarget.classList.add('grab');
+  }
+
+  function zvMove(e) {
+    var p = zv.pts[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(zv.pts);
+    if (ids.length === 2) {
+      var o = zv.pts[ids[0] == e.pointerId ? ids[1] : ids[0]];
+      var d0 = Math.hypot(p.x - o.x, p.y - o.y);
+      var d1 = Math.hypot(e.clientX - o.x, e.clientY - o.y);
+      var r = zvRect();
+      if (d0 > 0) zvZoom(zv.s * d1 / d0, (e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top);
+    } else {
+      zv.x += e.clientX - p.x;
+      zv.y += e.clientY - p.y;
+      zvApply();
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+  }
+
+  function zvUp(e) {
+    delete zv.pts[e.pointerId];
+    if (!Object.keys(zv.pts).length) e.currentTarget.classList.remove('grab');
+  }
+
+  function zvDouble(e) {
+    if (zv.kind !== 'image' || !zv.nw) return;
+    var fit = zvFitScale();
+    if (zv.s > fit * 1.05) { zvFit(); return; }
+    var r = zvRect();
+    zvZoom(Math.max(fit * 2.5, 1), e.clientX - r.left, e.clientY - r.top);
+  }
+
   /* drafts-modal 2026-12-09: one modal per project for every kind. Email and text drafts
      show their live preview (send-email, draft-text) and, once it has stopped, the draft read only.
      Clicking outside and Esc do nothing; – and ✕ put it away as a chip on that project's page,
@@ -2467,7 +2938,12 @@
     min.id = 'dwMin';
     var close = pvBtn('pv-ic', 'Put away', '✕');
     close.id = 'dwClose';
-    var top = add(el('div', 'pv-top'), head, tag, el('span', 'pv-sp'), done, cnt, prev, next, min, close);
+    /* (drafts-done-steady 2026-12-11): the buttons sit in one group pinned right, and Done comes just
+       before the fixed-size – and ✕, so a long title or the "2 of 5 waiting" count never moves it. */
+    var big = pvBtn('pv-ic', 'Full screen: zoom in and move around', '⤢');
+    big.id = 'dwBig';
+    var ctl = add(el('div', 'dwctl'), cnt, prev, next, big, done, min, close);
+    var top = add(el('div', 'pv-top'), head, tag, ctl);
     var stage = el('div', 'dwstage');
     stage.id = 'dwStage';
     var info = el('div', 'dwinfo');
@@ -2484,6 +2960,7 @@
     close.addEventListener('click', function () { drMinimize(); });
     prev.addEventListener('click', function () { drStep(-1); });
     next.addEventListener('click', function () { drStep(1); });
+    big.addEventListener('click', drBig);
     win.addEventListener('keydown', function (e) {
       if (e.target && /^(VIDEO|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.key === 'ArrowLeft') { e.preventDefault(); drStep(-1); }
@@ -2491,6 +2968,18 @@
     });
     dr.box = box;
     return box;
+  }
+
+  /* zoom-viewer 2026-12-11: the picture or page on show, full screen */
+  function drBig() {
+    var d = dr.cur, f = d && d.files[dr.n];
+    if (!f || !f.url) return;
+    if (d.kind === 'image') zvOpen('image', f.url, d.title);
+    else if (d.kind === 'page') {
+      var u;
+      try { u = withParams(f.url, { 'merlin-home': '1', look: SETTINGS.look }); } catch (x) { u = f.url; }
+      zvOpen('page', u, d.title);
+    }
   }
 
   function drPlace() {
@@ -2537,7 +3026,11 @@
     if (old && old.pause) { try { old.pause(); } catch (e) { /* gone */ } }
     stage.textContent = '';
     if (dr.n >= d.files.length) dr.n = 0;
+    /* play at once only when a clip was picked or the one before ended; any other redraw opens paused */
+    var autoplay = !!dr.autoplay;
+    dr.autoplay = false;
     var f = d.files[dr.n];
+    $('#dwBig').hidden = !(f && f.url && (d.kind === 'image' || d.kind === 'page'));
     if (!f || !f.url) add(stage, add(el('div', 'pv-empty'), el('b', null, 'This file is no longer there'), el('span', null, f ? f.name : '')));
     else if (DR_LIVE[d.kind]) drLive(stage, d, f);
     else if (d.kind === 'page') {
@@ -2556,10 +3049,23 @@
       v.setAttribute('playsinline', '');
       v.src = f.url;
       stage.appendChild(v);
+      /* clip-autoplay 2026-12-11: a clip that ends opens the next one and plays it, to the last */
+      v.addEventListener('ended', function () {
+        if (dr.cur !== d || !v.isConnected || dr.n >= d.files.length - 1) return;
+        dr.n++;
+        dr.autoplay = true;
+        drDrawWin();
+      });
+      if (autoplay) {
+        var p = v.play();
+        if (p && p.catch) p.catch(function () { /* the browser refused sound; the play button still works */ });
+      }
     } else {
-      var im = el('img', 'dwmedia');
+      var im = el('img', 'dwmedia zoomable');
       im.alt = d.title;
+      im.title = 'Click for full screen';
       im.src = f.url;
+      im.addEventListener('click', drBig);
       stage.appendChild(im);
     }
     if (d.files.length > 1) {
@@ -2567,7 +3073,7 @@
       d.files.forEach(function (x, n) {
         var b = pvBtn('dwpick', x.name, String(n + 1));
         b.setAttribute('aria-pressed', n === dr.n ? 'true' : 'false');
-        b.addEventListener('click', function () { dr.n = n; drDrawWin(); });
+        b.addEventListener('click', function () { dr.n = n; dr.autoplay = d.kind === 'video'; drDrawWin(); });
         strip.appendChild(b);
       });
       stage.appendChild(strip);
@@ -2807,6 +3313,7 @@
 
   function showView(id) {
     $$('.view').forEach(function (s) { s.classList.toggle('on', s.id === 'v-' + id); });
+    if (id !== 'plugin') drawSell(null);  /* the sales card belongs to a locked add-on's page only */
   }
 
   function light(nav) {
@@ -2823,6 +3330,7 @@
       if (String(nav).indexOf('shared/') === 0) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     }
+    fitBar();  /* the page you are on keeps its word in the compact menu, so the width changed */
   }
 
   function setKind(k) {
@@ -2925,7 +3433,7 @@
   /* ---------------------------------------------------------------- settings */
 
   function applyLook(look) {
-    SETTINGS.look = look === 'light' ? 'light' : 'dark';
+    SETTINGS.look = look === 'dark' ? 'dark' : 'light';  /* light until the person picks dark (2026-12-11) */
     H.setAttribute('data-mode', SETTINGS.look);
     setSeg('segMode', SETTINGS.look);
     var dark = SETTINGS.look === 'dark';
@@ -3027,6 +3535,16 @@
       if (id) act('open_folder', { id: id });
     });
     $('#preGo').addEventListener('click', function () { openAddress(this.dataset.url); });
+    $('#sellGo').addEventListener('click', function () { openAddress(this.dataset.url); });
+    $('#sellTry').addEventListener('click', function () { sellTry(true); });
+    $('#sellBack').addEventListener('click', function () { sellTry(false); });
+    $('#sellAud').addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      sellState.aud = b.dataset.v;
+      drawSell(addonById(sellState.addon));
+    });
+    if ($('#gwTab')) $('#gwTab').addEventListener('click', function () { openAddress(GUIDES); });
     $('#segSample').addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (b) chooseSample(b.dataset.v);
@@ -3036,11 +3554,15 @@
     if (sb) sb.addEventListener('click', function (e) { e.stopPropagation(); togglePop(); });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
+      if (zvClose()) return;
+      if (gwClose()) return;
       closePop();
       if (pv.open) pvClose();
       /* Esc leaves an open draft where it is (drafts-modal 2026-12-09) */
     });
-    window.addEventListener('resize', function () { if (pv.open) pvFit(); });
+    window.addEventListener('resize', function () { if (pv.open) pvFit(); fitBar(); });
+    if (typeof ResizeObserver === 'function' && $('.topbar')) new ResizeObserver(fitBar).observe($('.topbar'));
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitBar);
 
     document.addEventListener('click', function (e) {
       var fa = e.target.closest('[data-fieldapp]');
@@ -3052,7 +3574,8 @@
       }
       if (!e.target.closest('#sharedTop')) closePop();
       var g = e.target.closest('[data-guides]');
-      if (g) { e.preventDefault(); openAddress(GUIDES); return; }
+      if (g) { e.preventDefault(); closePop(); gwOpen(); return; }
+      if (e.target.closest('[data-gw-close]')) { e.preventDefault(); gwClose(); return; }
       var c = e.target.closest('[data-copy]');
       if (c) { e.preventDefault(); copyLine(c.dataset.copy); return; }
       var m = e.target.closest('[data-more]');

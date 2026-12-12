@@ -622,7 +622,8 @@ def page_address(port, fid, project):
 # ---------------------------------------------------------------- text
 
 PANE = ('Show the browser pane beside the chat: the show-pane tool with pane "preview". '
-        "Load that tool first if it is only listed.")
+        "Load that tool first if it is only listed. If it says this chat is not open in any window, "
+        "leave the page loaded: Merlin has it shown on the user's next message in this chat.")
 OWN = ("This holds when the message asks for something else or starts a skill: no skill opens the pane. "
        "Never say the home is open unless a browser pane tool opened it in this chat.")
 TAIL = ("Never open the home in another browser or another app. If the pane cannot load it, say so in one line "
@@ -653,7 +654,7 @@ def home_text(where, biz, project, addr, construction=False, tab=None):
     else:
         head = ('Merlin home. This chat is open on the business folder "%s". '
                 "The Merlin home opens on its %s page." % (biz, "Construction" if where == "con_business" else "Projects"))
-    steps = [PANE, "Open that address in the browser pane.",
+    steps = ["Open that address in the browser pane.", PANE,
              "Leave the home open and answer the message. Mention the home in one short line at most, or not at all."]
     return "\n".join([head, "Its address: " + addr, "Before you answer the first message in this chat, whatever it says:"]
                      + ["%d. %s" % (i + 1, s) for i, s in enumerate(steps)]

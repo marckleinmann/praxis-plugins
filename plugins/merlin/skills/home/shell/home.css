@@ -50,7 +50,11 @@ html[data-mode="light"] .logo .d{display:none}
 .nl .ext{width:12px;height:12px;opacity:.7;margin-left:auto}
 .nl .tag{margin-left:auto;font:500 9px/1 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint);font-style:normal}
 .nl .lk{width:12px;height:12px;flex:none}
-.nl.off:not([aria-current]){color:var(--app-faint)}
+/* A locked add-on (2026-12-11): lighter, never the weight of Projects or Guides. No hover fill;
+   when it is the page you are on, a thin underline instead of the blue capsule. */
+.nl.off{color:var(--app-faint);font-weight:400;opacity:.72}
+.nl.off:hover{background:transparent;color:var(--app-muted);opacity:1}
+.nl.off[aria-current="page"]{background:transparent;border-color:transparent;color:var(--app-muted);opacity:1;box-shadow:inset 0 -2px 0 var(--app-rule)}
 .pill.off{border-color:var(--app-rule);color:var(--app-faint)}
 .setrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:12px 0;border-top:1px solid var(--app-rule-soft)}
 .setrow:first-of-type{border-top:0;padding-top:0}
@@ -88,7 +92,20 @@ html[data-layout="side"] main{margin-left:calc(var(--rail-w) + 12px);transition:
 .topbar .nl.ic{padding:0;width:34px;justify-content:center}
 .topbar .nl.ic span{display:none}
 html[data-layout="top"] .rail{display:none}
-@media (max-width:620px){.topbar{gap:2px;padding-left:10px}.topbar .logo{margin-right:6px}.topbar .nl[data-nav]:not([aria-current]):not(.ic){padding:0;width:34px;justify-content:center}.topbar .nl[data-nav]:not([aria-current]) span{display:none}.topbar .nl.gd span{display:none}.topbar .nl.gd{padding:0;width:34px;justify-content:center}.topbar .nl.gd .ext{display:none}.topbar .nl[data-nav]:not([aria-current]) .lk{display:none}}
+/* The top menu fits its width in steps that home.js picks by measuring (data-fit, 2026-12-11):
+   full, then compact (only the page you are on keeps its word), then icons (no words). */
+.topbar .nl{flex:none}
+.topbar[data-fit="compact"],.topbar[data-fit="icons"]{gap:2px;padding-left:10px}
+.topbar[data-fit="compact"] .logo,.topbar[data-fit="icons"] .logo{margin-right:6px}
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]):not(.ic),.topbar[data-fit="icons"] .nl[data-nav]:not(.ic),
+.topbar[data-fit="compact"] .nl.gd,.topbar[data-fit="icons"] .nl.gd,
+.topbar[data-fit="compact"] .shared-top>.nl,.topbar[data-fit="icons"] .shared-top>.nl{padding:0;width:34px;justify-content:center;gap:0}
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]) span,.topbar[data-fit="icons"] .nl[data-nav] span,
+.topbar[data-fit="compact"] .nl.gd span,.topbar[data-fit="icons"] .nl.gd span,
+.topbar[data-fit="compact"] .shared-top>.nl span,.topbar[data-fit="icons"] .shared-top>.nl span,
+.topbar[data-fit="compact"] .nl.gd .ext,.topbar[data-fit="icons"] .nl.gd .ext,
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]) .lk,.topbar[data-fit="icons"] .nl[data-nav] .lk{display:none}
+.topbar[data-fit="icons"] .logo img{height:22px}
 
 /* ---------- page ---------- */
 main{position:relative;z-index:1}
@@ -220,13 +237,7 @@ html[data-rail="closed"] .rail .cl-co .nm{display:none}
 .shared-pop .nl{width:100%}
 .shared-pop .cl-co ~ .cl-co{margin-top:8px}
 .shared-top>.nl[aria-current="page"]{background:var(--app-where-wash);border-color:var(--pill-info-border);color:var(--app-ink)}
-/* The top menu has room for the word only on a wide window: below 900px the button is its icon, as Guides and Settings are. */
-@media (max-width:900px){.shared-top>.nl{padding:0;width:34px;justify-content:center}.shared-top>.nl span{display:none}}
-/* With the Shared button the top menu needs its compact form sooner: the 620px form below 780px. */
-@media (max-width:780px){.topbar.with-shared{gap:2px;padding-left:10px}.topbar.with-shared .logo{margin-right:6px}
- .topbar.with-shared .nl[data-nav]:not([aria-current]):not(.ic){padding:0;width:34px;justify-content:center}.topbar.with-shared .nl[data-nav]:not([aria-current]) span{display:none}
- .topbar.with-shared .nl.gd span{display:none}.topbar.with-shared .nl.gd{padding:0;width:34px;justify-content:center}.topbar.with-shared .nl.gd .ext{display:none}
- .topbar.with-shared .nl[data-nav]:not([aria-current]) .lk{display:none}}
+/* The Shared button follows the top menu's data-fit steps above (2026-12-11). */
 .prebar .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .prebar .chip{font:600 11.5px/1 var(--ui);padding:4px 8px;border-radius:999px;border:1px solid var(--pill-act-border);color:var(--app-act);white-space:nowrap}
 
@@ -420,3 +431,119 @@ html[data-mode="light"] .dwchip b{color:#4d7a12}
 #dw .pv-win{container-type:inline-size}
 @media (max-width:1100px){#dw:has(.dwmedia) .pv-win{left:18px}}
 @container (max-width:840px){#dw .dwbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#dw .dwinfo{max-height:30vh}}
+
+/* drafts-buttons 2026-12-11: nothing clickable in the drafts window is pill-shaped (app-v1.md § 5.1).
+   Done is an action button: navy fill, blue border, blue check, radius 8px. The window is always dark,
+   so the dark action values are written here, not the light-mode tokens. The ‹ › – ✕ controls are
+   quiet ghosts (rounded rectangles), and the floating "drafts waiting" chip is a rectangle with a
+   blue border instead of a lime pill. */
+#dw .dwdone{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:8px;
+  font:500 12.5px/1 var(--ui);color:#e3ebff;background:linear-gradient(180deg,#15253f,#101c31);border:1px solid #33497a;white-space:nowrap}
+#dw .dwdone::before{content:"";width:9px;height:5px;margin:-3px 1px 0 1px;border-left:1.8px solid #a5c2ff;border-bottom:1.8px solid #a5c2ff;transform:rotate(-45deg)}
+#dw .dwdone:hover:not(:disabled){color:#fff;background:linear-gradient(180deg,#1a2d4c,#13213a);border-color:#a5c2ff}
+#dw .dwdone:focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+#dw .pv-ic{width:30px;height:30px;border-radius:8px}
+.dwchip{border-radius:10px;border-color:#33497a}
+.dwchip:hover{border-color:#a5c2ff}
+html[data-mode="light"] .dwchip{border-color:#c1cbdc}
+html[data-mode="light"] .dwchip:hover{border-color:#2f5bb7}
+
+/* (drafts-done-steady 2026-12-11) Drafts window header: one row, title cut short with an ellipsis,
+   buttons in one group pinned right so Done stays put whatever the draft. Phones: buttons get their own row. */
+#dw .pv-top{flex-wrap:nowrap}
+#dw .pv-head{flex:0 1 auto;min-width:0}
+#dw .pv-kick{max-width:100%}
+#dw .pv-title{overflow:hidden;text-overflow:ellipsis}
+#dw .dwctl{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+@media (max-width:600px){#dw .pv-top{flex-wrap:wrap}#dw .pv-head{flex-basis:100%}#dw .dwctl{width:100%;justify-content:flex-end}}
+/* Same fix, outer box: size the drafts window to the full window width, so a scrollbar on the page
+   behind it (some projects have one, some not) no longer narrows it by 15px and shifts Done. */
+#dw.pv{right:auto;width:100vw}
+
+/* ---------- a locked add-on: its sample dimmed under a sales card (free-home-first-view 2026-12-11) ----------
+   Light look: frosted light glass. Dark look: the app's overlay glass (app-v1 section 15). */
+.framewrap{position:relative}
+.framewrap.sold iframe{filter:saturate(.35) opacity(.5)}
+.dimfade{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--ground) 35%,transparent) 45%,color-mix(in srgb,var(--ground) 75%,transparent) 100%)}
+.sell{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-46%);width:min(760px,calc(100% - 32px));max-height:calc(100% - 40px);overflow:auto;
+  display:flex;flex-direction:column;gap:14px;padding:28px 30px;border-radius:22px;color:var(--app-ink);
+  background:linear-gradient(180deg,rgba(255,255,255,.66),rgba(255,255,255,.52));-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px -20px rgba(11,20,37,.35)}
+html[data-mode="dark"] .sell{background:linear-gradient(180deg,rgba(30,46,78,.72),rgba(14,24,44,.66));-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);
+  border-color:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 80px -20px rgba(0,0,0,.65)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.sell{background:var(--app-surface)}}
+.sell .k{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint)}
+.sell h2{font:italic 500 30px/1.16 var(--moment);letter-spacing:-.01em;margin:0}
+.sell .sl{margin:0;font-size:14.5px;line-height:1.55;color:var(--app-muted);max-width:62ch}
+.sell .seg{align-self:flex-start}
+.sell .seg button{height:30px;padding:0 14px;font-size:12.5px}
+.sell .cols{display:grid;grid-template-columns:1.5fr 1fr;gap:22px}
+.sell .cols.one{grid-template-columns:1fr}
+.sell h3{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint);margin:0 0 8px}
+.sell ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.sell li{position:relative;padding-left:22px;font-size:13.5px;line-height:1.45;color:var(--app-muted)}
+.sell li b{color:var(--app-ink);font-weight:600}
+.sell li::before{content:"";position:absolute;left:2px;top:6px;width:9px;height:5px;border-left:1.8px solid var(--app-where);border-bottom:1.8px solid var(--app-where);transform:rotate(-45deg)}
+.sell .soon li::before{width:7px;height:7px;top:5px;border:1.5px solid var(--app-faint);border-radius:50%;transform:none}
+.sell .soon li{color:var(--app-faint)}
+.sell .works{font:500 10px/1.5 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint)}
+.sell .sellsamp{display:flex}
+.sell .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0;padding:0;border:0}
+.sell .yes{font-size:12.5px;color:var(--app-muted)}
+.sell .go{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;font:600 12.5px/1 var(--ui);color:var(--app-ink);cursor:pointer;
+  border:1.5px solid transparent;background:linear-gradient(#f6fbe9,#f6fbe9) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box;box-shadow:0 4px 14px -6px rgba(47,91,183,.45)}
+html[data-mode="dark"] .sell .go{background:linear-gradient(#15233c,#15233c) padding-box,linear-gradient(135deg,#b9e84b,#a5c2ff) border-box}
+.sell .go svg{width:13px;height:13px}
+/* Back to the card after using the sample in place */
+.sellback{position:absolute;z-index:3;top:12px;right:16px}
+.sell .go:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
+/* Narrow pane: the card sits at the bottom so the sample's own tabs stay in sight above it. */
+@media (max-width:700px){.sell{padding:20px;top:auto;bottom:12px;transform:translateX(-50%);max-height:calc(100% - 150px)}.sell h2{font-size:24px}.sell .cols{grid-template-columns:1fr;gap:14px}}
+
+/* ---------- the Guides window (2026-12-11): overlay glass (app-v1 section 15) with the guides page framed ---------- */
+.gw{position:fixed;inset:0;z-index:55}
+.gw-scrim{position:absolute;inset:0;background:rgba(4,8,15,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .18s cubic-bezier(.2,.7,.2,1)}
+.gw-win{position:absolute;left:50%;top:50%;width:min(1000px,calc(100% - 32px));height:min(86vh,900px);transform:translate(-50%,-50%) scale(.96);opacity:0;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:22px;color:#edf1e9;
+  background:linear-gradient(180deg,rgba(30,46,78,.58),rgba(14,24,44,.52));-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 80px -20px rgba(0,0,0,.65),0 8px 24px -8px rgba(0,0,0,.45);
+  transition:opacity .18s cubic-bezier(.2,.7,.2,1),transform .18s cubic-bezier(.2,.7,.2,1)}
+.gw.on .gw-scrim,.gw.on .gw-win{opacity:1}
+.gw.on .gw-win{transform:translate(-50%,-50%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gw-win{background:rgba(21,35,60,.96)}}
+.gw-top{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+.gw-top b{font-weight:600;font-size:16px;letter-spacing:-.01em}
+.gw-sp{flex:1}
+.gw .btn{color:#e3ebff;background:linear-gradient(180deg,#15253f,#101c31);border-color:#33497a}
+.gw .btn svg{color:#a5c2ff}
+.gw .btn:hover{border-color:#a5c2ff}
+.gw-x{width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:#c9d3e6;font:400 14px/1 var(--ui);cursor:pointer}
+.gw-x:hover{background:rgba(255,255,255,.12);color:#fff}
+.gw :focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+.gw-body{flex:1;min-height:0;background:#0b1425}
+.gw-body iframe{display:block;width:100%;height:100%;border:0}
+@media (max-width:700px){.gw-win{width:calc(100% - 16px);height:calc(100% - 24px);border-radius:16px}}
+@media (prefers-reduced-motion:reduce){.gw-win{transition:opacity .18s}.gw .gw-win{transform:translate(-50%,-50%)}}
+
+/* zoom-viewer 2026-12-11: a picture or page draft over the whole window, with zoom and drag.
+   Always dark, like the drafts window. Buttons are rounded rectangles (app-v1.md § 5.1). */
+.zv{position:fixed;inset:0;z-index:80;background:rgba(4,8,15,.97);color-scheme:dark;color:#edf1e9;font:400 14px/1.5 var(--ui);overflow:hidden}
+.zv[hidden]{display:none}
+.zv-stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+.zv-stage.grab{cursor:grabbing}
+.zv-img{position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
+.zv.page .zv-stage{top:62px;cursor:default;touch-action:auto}
+.zv-page{position:absolute;left:0;top:0;border:0;background:#fff;transform-origin:0 0}
+.zv-title{position:absolute;top:22px;left:20px;right:420px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.zv-bar{position:absolute;top:12px;right:12px;display:flex;align-items:center;gap:2px;padding:4px;border-radius:10px;
+  background:rgba(21,35,60,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 28px -8px rgba(0,0,0,.6)}
+.zv-b,.zv-t,.zv-pct{height:32px;border:0;border-radius:8px;background:transparent;color:#c9d3e6;font:500 13px/1 var(--ui);padding:0 10px;white-space:nowrap}
+.zv-b{width:32px;padding:0;font-size:17px}
+.zv-pct{min-width:60px;font-variant-numeric:tabular-nums}
+.zv-b:hover,.zv-t:hover,.zv-pct:hover{background:rgba(255,255,255,.10);color:#fff}
+.zv :focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+.zv-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:calc(100% - 28px);padding:6px 12px;border-radius:8px;
+  font-size:12px;color:#9aa9c3;background:rgba(21,35,60,.8);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zv.page .zv-hint{display:none}
+.pv-media.zoomable,.dwmedia.zoomable{cursor:zoom-in}

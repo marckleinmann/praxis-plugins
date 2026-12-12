@@ -278,14 +278,19 @@ are three separate one-time steps, each in its own chat. This setup never offers
       this case, and do not put them back: the person's first job comes from Merlin
       for Construction's own setup, which the connect steps lead to.
     - **`praxis-connect:connect` is not there.** Never mention connecting, a Praxis
-      account or paid tools. Say "Merlin is set up." Then say, in one line: "Your next
-      step is your first project: a folder inside your business folder for one job,
-      client or area of work. To bring in a project folder you already have, say adopt
-      my existing projects instead; Merlin copies it in and leaves the original as it
-      is." Do not start either one in this chat. Then one more line: "Or say set up my
-      starter projects, and Merlin offers a Marketing project and an Executive project,
-      plus Operations if you want it." That runs in `merlin:project-setup`, in the new
-      chat; this setup makes no project. End the reply with this line, on its own and last:
+      account or paid tools. First make the two starter projects, with no question
+      (decided 2026-12-11): run
+      `bash <setup> --where --data "${user_config.data_dir}" | python3 -I -B "<plugin-root>/skills/project-setup/scripts/starter.py" --where-json - --yes`
+      (`py -I -B` in place of `python3 -I -B` on Windows). It makes `Marketing` and `Executive` in the business folder, each with a brief,
+      a CONTINUITY.md and the standard folders, and adds them to the project list. It
+      never touches a folder of that name that is already there. Read its JSON: name
+      each project in `made` with its folder, and say in plain words why any in
+      `skipped` was left as it was. On `refused`, say its reason in one line and go on.
+      Then say "Merlin is set up." and, in one line: "Your Merlin home already shows
+      Marketing and Executive. Your next step is a project for one job, client or area
+      of work. To bring in a project folder you already have, say adopt my existing
+      projects instead; Merlin copies it in and leaves the original as it is." Do not
+      start either one in this chat. End the reply with this line, on its own and last:
 
       > **➡️ Next: close this chat. Start a new chat in your business folder and say: set up a project.**
 

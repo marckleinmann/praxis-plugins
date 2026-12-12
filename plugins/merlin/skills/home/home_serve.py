@@ -294,7 +294,7 @@ ENTRY_ID = re.compile(r"\A[0-9a-f]{12}\Z")
 SITE = "https://www.praxisatwork.com/"
 SITE_HOST = "www.praxisatwork.com"
 
-DEFAULT_SETTINGS = {"menu": "top", "look": "dark"}
+DEFAULT_SETTINGS = {"menu": "top", "look": "light"}  # light until the person picks dark (2026-12-11)
 MENUS = ("top", "side")
 LOOKS = ("dark", "light")
 
@@ -316,11 +316,11 @@ TYPES = {
     ".woff2": "font/woff2", ".woff": "font/woff",
 }
 
-# The home page: its own files only, fonts as data:, frames of pages on this computer, and
-# never framed by a page of another origin.
+# The home page: its own files only, fonts as data:, frames of pages on this computer and of the
+# Praxis guides (the Guides window, 2026-12-11), and never framed by a page of another origin.
 HOME_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; media-src 'self'; font-src 'self' data:; connect-src 'self'; "
-            "frame-src 'self' http://127.0.0.1:*; frame-ancestors 'self'; "
+            "frame-src 'self' http://127.0.0.1:* https://www.praxisatwork.com; frame-ancestors 'self'; "
             "base-uri 'none'; form-action 'none'")
 # A sample page runs its own scripts, inline ones included, and loads only its own files. It is
 # not sandboxed: a sandboxed page has no origin of its own, so the home's look message, aimed
@@ -1456,7 +1456,7 @@ class Handler(BaseHTTPRequestHandler):
 
         def rewrite(body):
             text = body.decode("utf-8")
-            text = text.replace('data-mode="dark"', 'data-mode="%s"' % s["look"], 1)
+            text = text.replace('data-mode="light"', 'data-mode="%s"' % s["look"], 1)
             text = text.replace('data-layout="top"', 'data-layout="%s"' % s["menu"], 1)
             return text.encode("utf-8")
 

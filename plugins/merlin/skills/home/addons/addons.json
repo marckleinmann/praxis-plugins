@@ -26,7 +26,7 @@
       "icon": "megaphone",
       "plugin": "merlin-marketing@praxis-construction",
       "marker": null,
-      "product_page": null,
+      "product_page": "https://www.praxisatwork.com/marketing",
       "sample": "samples/marketing/builder.html",
       "samples": [
         {
