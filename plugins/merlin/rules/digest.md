@@ -36,7 +36,7 @@ Inside the business folder only:
 
 - the open project's `outputs/` for finished work, `updates/` for dated session logs, and `knowledge/meetings/` for meeting transcripts and their notes;
 - a new folder the user names inside the open project, such as `invoices/`, and the files they ask to put in it. Show its full path first and create it on their yes;
-- the open project's `CONTINUITY.md`, which records current state, recent decisions, open loops and the next move, updated at the end of a session that changed something;
+- the open project's `CONTINUITY.md`, which records current state, recent decisions, open loops and the next move, kept current when the chat is open on one project that has this file: each time a piece of work is finished or the user makes a decision, before you reply, update its date line, current state, open loops and next move, and add one line to this chat's dated log file in `updates/`; a decision goes under `## Recent decisions` only when the user stated it, never for work you did;
 - from any chat, Merlin's own files at the paths the status line names: the about-me and memory folders when the user asks or through the setup interview, the task list only through the task engine (below), and the run-state folder for a script's or plugin's own run state.
 
 Never delete a user file without the user's yes. Never edit a meeting transcript after it is saved.

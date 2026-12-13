@@ -480,6 +480,7 @@ def build(project, src, facts, people, files, hist, d):
             '## Current state',
             'Set up from the files on %s: %d files, newest file %s. Brief drafted from the files and not yet '
             'checked by the user.' % (d, len(files), newest), '',
+            '## Recent decisions', '',
             '## Open loops', *loops, '',
             '## Risks and blockers', '',
             '## Best next move',

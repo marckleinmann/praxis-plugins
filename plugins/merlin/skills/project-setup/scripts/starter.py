@@ -89,12 +89,13 @@ def next_move(name, mk):
                     'Then tell Claude in this folder what you want to post this week.')
         return 'Tell Claude in this folder what you want to post this week.'
     return ('Put your latest tax return, business registration and insurance papers in this folder\'s '
-            'knowledge/ folder. Then tell Claude: "save and close".')
+            'knowledge/ folder. Then tell Claude they are there.')
 
 
 def continuity(name, today, mk):
     return ('# CONTINUITY.md · %s\n\n**Last updated:** %s (project created)\n\n## Current state\n'
-            'Created %s by Merlin setup as a starter project. Brief written. No work yet.\n\n## Open loops\n\n'
+            'Created %s by Merlin setup as a starter project. Brief written. No work yet.\n\n## Recent decisions\n\n'
+            '## Open loops\n\n'
             '## Risks and blockers\n\n## Best next move\n%s\n\n## Session log\n'
             % (name, today, today, next_move(name, mk)))
 

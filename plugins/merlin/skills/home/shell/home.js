@@ -888,7 +888,7 @@
     var nx = el('div', 'card nx');
     add(nx, el('div', 'lab', 'Next move'));
     if (c && c.next_move) add(nx, el('p', null, plain(c.next_move))).lastChild.style.margin = '0';
-    else add(nx, el('p', 'saved none', 'No next move saved yet. To add one, tell Claude: "save and close".'));
+    else add(nx, el('p', 'saved none', 'No next move yet. It shows up here once Merlin saves your work.'));
     if (dash) {
       var go = el('a', 'nextbtn', tabLabel(dash) + ' \u2192');
       go.href = '#' + dash.id;
@@ -908,7 +908,7 @@
       var gs = el('div', 'card gs');
       add(gs, el('div', 'lab', 'Getting started · tell Claude'));
       var ol = el('ol', 'gsl');
-      [['save and close', 'saves decisions and a session log'], ['add a task', 'puts a task on this project'],
+      [['add a task', 'puts a task on this project'],
        ['dissect this meeting', 'after a call, lists every ask'], ['save this to the project', 'keeps a finished file here']]
         .forEach(function (r) {
           var li = el('li');
@@ -921,7 +921,7 @@
     }
 
     var dec = listCard('Recent decisions');
-    if (!ds.length) dec.list.appendChild(noneRow('No decisions saved yet. To add one, tell Claude: "save and close".'));
+    if (!ds.length) dec.list.appendChild(noneRow('No decisions yet. They show up here as Merlin saves them.'));
     else ds.forEach(function (d) { dec.list.appendChild(dated(plain(d))); });
     dec.src('from CONTINUITY.md');
     cards.appendChild(dec.card);
@@ -948,7 +948,7 @@
 
     cards.appendChild(fileCard('Latest files', fl.outputs, 'outputs/', 'No files saved yet. To add one, tell Claude: "save this to the project".', true));
     cards.appendChild(fileCard('Meetings', fl.meetings, 'knowledge/meetings/', 'No meetings saved yet. To add one, tell Claude: "dissect this meeting".', true));
-    cards.appendChild(fileCard('Session log', fl.updates, 'updates/', 'No sessions saved yet. To add one, tell Claude: "save and close".', false));
+    cards.appendChild(fileCard('Session log', fl.updates, 'updates/', 'Nothing here yet. Merlin adds a note each time it saves your work.', false));
   }
 
   /* ---------------------------------------------------------------- settings */

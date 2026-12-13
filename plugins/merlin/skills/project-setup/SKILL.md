@@ -366,6 +366,8 @@ and nothing else at the client level.
 ## Current state
 Created <YYYY-MM-DD>. Brief written. No work yet.
 
+## Recent decisions
+
 ## Open loops
 - [ ] <first piece of work, from the interview>
 
@@ -507,8 +509,8 @@ when a name in it starts with `merlin-marketing@`.
      want to post this week." When the add-on is not installed, use:
      "Tell Claude in this folder what you want to post this week."
    - **Executive.** "Put your latest tax return, business registration and
-     insurance papers in this folder's knowledge/ folder. Then tell Claude:
-     "save and close"."
+     insurance papers in this folder's knowledge/ folder. Then tell Claude
+     they are there."
    - **Operations.** "Write down the one weekly job you most want off your
      plate, and tell Claude about it in this folder."
 

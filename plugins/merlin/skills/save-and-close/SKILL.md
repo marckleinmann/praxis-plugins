@@ -65,16 +65,20 @@ Otherwise:
 2. Write or update one dated session log in the project's `updates/` folder,
    named `YYYY-MM-DD_<short-topic>.md`. Reuse this session's log if it
    already exists; never write the same entry twice on a retry.
-3. Keep the header to one dated line. Before replacing `**Last updated:**`,
-   move the outgoing line, word for word, to the top of `## Session log`.
+3. Keep the header to one dated line. Change `**Last updated:**` in place.
+   Add the outgoing line's date and text to the top of `## Session log` as a
+   plain entry, `- <date>: <what happened>`, without the bold label, so the
+   file never holds two `**Last updated:**` lines.
 4. `## Current state` holds open and in-progress work only. Move every line
    this session finished, word for word, into `## Session log` under this
    session's entry. If a finished line names follow-on work that is still
    open, leave one line naming that follow-on and its task id. Do the same
    for an `## Open loops` item this session closed. Never reword, merge or
    drop a moved line, and leave other sessions' lines alone.
-5. If the project's own instructions keep a decisions file, record this
-   session's decisions there too.
+5. Record this session's decisions under `## Recent decisions` in
+   `CONTINUITY.md`, newest first, adding that heading above `## Open loops`
+   when the file has none. If the project's own instructions keep a
+   decisions file, record this session's decisions there too.
 6. Close this session's drafts in the Merlin home. List them with
    `python3 -I -B <plugin-root>/skills/home/home_drafts.py list "<project folder>"`
    (`<plugin-root>` is the merlin plugin's own folder)
@@ -166,6 +170,7 @@ Used only when a brand-new project has none. Sections, in this order:
 **Last updated:** <YYYY-MM-DD> (<what happened>)
 
 ## Current state
+## Recent decisions
 ## Open loops
 ## Risks and blockers
 ## Best next move
