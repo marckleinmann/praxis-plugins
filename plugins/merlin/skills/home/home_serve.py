@@ -91,13 +91,23 @@ What it answers, and nothing else:
                              under PAGE_CSP like the page route; every answer, refusals included,
                              carries that header
   /h/<id>/draft/<project>/<draft id>/view
-                             an email or text draft's .md, read only, as a plain page under
-                             PAGE_CSP: what the drafts window shows when the draft's live preview
-                             has stopped (drafts-modal 2026-12-09)
+                             an email or text draft's .md, read only, as a page under PAGE_CSP:
+                             what the drafts window shows when the draft's live preview has
+                             stopped (drafts-modal 2026-12-09). For an email, the body is the one
+                             that sends (2026-12-12): the .html the email renderer wrote beside
+                             the .md, its signature and footer included, when that file carries
+                             the renderer's mark, holds no script and is not older than the .md
+                             (a sent email's .html is its record, whatever its age). Its icons
+                             come from email-icons/ beside this file and its pictures from beside
+                             the draft, as data: addresses, because PAGE_CSP loads nothing else.
+                             Without such a file, the .md itself is shown, formatted
   /h/<id>/draft/<project>/<draft id>/alive
-                             {"alive": true|false}: whether the email or text draft's live preview
-                             on 127.0.0.1 answers, asked from here because the home page may only
-                             fetch its own address. Refused like drafts.json. Read only
+                             {"alive": true|false, "url": <address>|null}: where on 127.0.0.1 the
+                             live preview OF THIS DRAFT answers: the recorded port first, then the
+                             other preview ports, because a restarted preview may land on another
+                             one and another draft may hold the old one (2026-12-12). Asked from
+                             here because the home page may only fetch its own address. Refused
+                             like drafts.json. Read only
 
   /h/<id>/__settings?k=<key>&menu=top|side&look=dark|light
                              saves the two settings in ~/.merlin/home/settings.json
@@ -240,6 +250,7 @@ this file by its path (importlib), as this file loads home_data.py.
 import time
 _T0 = time.monotonic()  # process start, so the log's start time counts Python's own start
 import argparse
+import base64
 import email.utils
 import errno
 import hashlib
@@ -857,16 +868,36 @@ def home_posts():
     return _load_beside("home_posts.py", "merlin_home_posts", _HOME_POSTS)
 
 
-def preview_alive(port, timeout=1.0):
-    """True when a live draft preview answers GET / on 127.0.0.1:PORT with 200 within TIMEOUT."""
+# The ports the two live previews use (send-email's preview-server.mjs, draft-text's
+# text-preview-server.mjs), their fallback ports included.
+PREVIEW_PORTS = {"email": range(5604, 5614), "text": range(5614, 5624)}
+
+
+def preview_serves(port, path, timeout=0.5):
+    """True when the preview on 127.0.0.1:PORT says, at /draft, that it holds the file PATH (a real
+    path). Any other answer, another draft's preview included, is False."""
     conn = http.client.HTTPConnection(HOST_LOOPBACK, port, timeout=timeout)
     try:
-        conn.request("GET", "/", headers={"Host": "127.0.0.1:%d" % port})
-        return conn.getresponse().status == 200
-    except (OSError, http.client.HTTPException):
+        conn.request("GET", "/draft", headers={"Host": "127.0.0.1:%d" % port})
+        res = conn.getresponse()
+        if res.status != 200:
+            return False
+        doc = json.loads(res.read(8 * 1024 * 1024).decode("utf-8"))
+        if not isinstance(doc, dict) or not isinstance(doc.get("dir"), str) or not isinstance(doc.get("file"), str):
+            return False
+        return os.path.realpath(os.path.join(doc["dir"], doc["file"])) == os.path.realpath(path)
+    except (OSError, ValueError, http.client.HTTPException):
         return False
     finally:
         conn.close()
+
+
+def preview_address(kind, port, path):
+    """The address of the live preview that holds the draft PATH, or None."""
+    for p in [port] + [x for x in PREVIEW_PORTS.get(kind, ()) if x != port]:
+        if preview_serves(p, path, 2.0 if p == port else 0.5):  # a long draft answers slowly
+            return "http://127.0.0.1:%d/" % p
+    return None
 
 
 HOST_LOOPBACK = "127.0.0.1"
@@ -876,32 +907,257 @@ def _esc(t):
     return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-def draft_view_page(rec, text):
-    """An email or text draft's .md as a plain read-only page: its header lines, then its
-    paragraphs (a text draft's as one bubble each). Every character is escaped; no script."""
-    head, body = [], text.replace("\r\n", "\n")
+# The marks an email draft may carry, read as send-email's render-email.mjs reads them.
+_MD_BOLD = re.compile(r"\*\*([^\s*][^*]*?[^\s*]|[^\s*])\*\*")
+_MD_ITALIC = re.compile(r"\*([^\s*][^*]*?[^\s*]|[^\s*])\*")
+_MD_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_MD_CODE = re.compile(r"`([^`\n]+)`")
+_MD_IMAGE = re.compile(r"\A!\[([^\]]*)\]\(([^)]+)\)\Z")
+_MD_OL = re.compile(r"\A(\d{1,3})[.)]\s+(\S.*)\Z")
+_MD_UL = re.compile(r"\A[-*•]\s+(\S.*)\Z")
+_MD_ICON = re.compile(r"\A\[icon:([^\]\s]*)\]\s*(.*)\Z")
+_MD_MARK = re.compile(r"\A\[(summary|/summary|card|/card|reference|/reference|label)\](?:\s+(.*))?\Z")
+_MD_FENCE = re.compile(r"\A```[A-Za-z0-9_-]*\Z")
+_VIEW_IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif"}
+VIEW_IMAGE_LIMIT = 8 * 1024 * 1024    # bytes: one picture of an email draft
+VIEW_IMAGES_TOTAL = 32 * 1024 * 1024  # bytes: all of them
+RENDER_LIMIT = 4 * 1024 * 1024        # bytes: the sent form of an email, beside its .md
+RENDER_MARK = "<!-- generated-by: draft-email -->"   # send-email's render-email.mjs writes it first
+_RENDER_BODY = re.compile(r"<body\b[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
+_RENDER_ACTIVE = re.compile(r"<\s*(?:script|iframe|object|embed|form|meta|base|link)\b|<[^>]*[\s/\"']on[a-z]+\s*=|=\s*[\"']?\s*javascript:", re.IGNORECASE)
+_RENDER_IMG = re.compile(r'(<img\b[^>]*?\ssrc=")([^"]*)(")', re.IGNORECASE)
+_ICON_URL = re.compile(r"\Ahttps://www\.praxisatwork\.com/email/icons/(v[0-9]{1,3})/([a-z0-9-]{1,40})\.png\Z")
+ICON_VERSION = "v1"                   # the icon set an [icon:name] line in a draft means
+
+
+def _md_inline(text):
+    """Bold, italic, code and web or mail links as HTML. Everything is escaped before a tag is
+    added, and an address of any other kind stays the text it was."""
+    held = []
+
+    def hold(html):
+        held.append(html)
+        return "\x00%d\x00" % (len(held) - 1)
+
+    def emphasis(t):
+        return _MD_ITALIC.sub(r"<em>\1</em>", _MD_BOLD.sub(r"<strong>\1</strong>", t))
+
+    def link(m):
+        if not re.match(r"(?:https?://|mailto:)", m.group(2), re.IGNORECASE):
+            return m.group(0)
+        return hold('<a href="%s" target="_blank" rel="noopener">%s</a>' % (_esc(m.group(2)), emphasis(_esc(m.group(1)))))
+
+    t = _MD_CODE.sub(lambda m: hold("<code>%s</code>" % _esc(m.group(1))), text.replace("\x00", ""))
+    t = emphasis(_esc(_MD_LINK.sub(link, t))).replace("\n", "<br>")
+    for _ in range(2):  # a link's words may hold a code span
+        t = re.sub(r"\x00(\d+)\x00", lambda m: held[int(m.group(1))], t)
+    return t
+
+
+def _md_blocks(body):
+    """The body's paragraphs: split on blank lines; a fenced block or a layout mark stands alone."""
+    out, buf, lines, i = [], [], body.split("\n"), 0
+
+    def flush():
+        out.extend(p.strip() for p in re.split(r"\n\s*\n", "\n".join(buf)) if p.strip())
+        del buf[:]
+
+    while i < len(lines):
+        s = lines[i].strip()
+        if _MD_FENCE.match(s):
+            j = i + 1
+            while j < len(lines) and lines[j].strip() != "```":
+                j += 1
+            if j < len(lines):
+                flush()
+                out.append("\n".join(lines[i:j + 1]))
+                i = j + 1
+                continue
+        if _MD_MARK.match(s):
+            flush()
+            out.append(s)
+        else:
+            buf.append(lines[i])
+        i += 1
+    flush()
+    return out
+
+
+def email_icon(version, name):
+    """A section icon of the sent email as a data: address, from email-icons/ beside this file, or None."""
+    if not re.match(r"v[0-9]{1,3}\Z", version) or not re.match(r"[a-z0-9-]{1,40}\Z", name):
+        return None
+    try:
+        with open(os.path.join(skill_dir(), "email-icons", version, name + ".png"), "rb") as fh:
+            return "data:image/png;base64," + base64.b64encode(fh.read(64 * 1024)).decode("ascii")
+    except OSError:
+        return None
+
+
+def _cid(src):
+    """The content id the renderer gives a picture file: cidFor in render-email.mjs."""
+    stem = os.path.splitext(os.path.basename(src))[0].lower()
+    return "img-" + (re.sub(r"[^a-z0-9]+", "-", stem).strip("-")[:100] or "image")
+
+
+def sent_body(md, md_stat, text, biz, hp, image):
+    """The inside of the email as it sends, from the .html beside the draft MD, or None when there is
+    no such file this may show (see /view at the top). IMAGE(src) gives a picture's data: address."""
+    head, body = _draft_head(text)
+    found = hp.checked_file(os.path.splitext(md)[0] + ".html", biz, (".html",), RENDER_LIMIT)
+    if not found:
+        return None
+    if head.get("status", "").lower() != "sent" and found[1].st_mtime_ns < md_stat.st_mtime_ns:
+        return None
+    data = hp.read_checked(found[0], found[1], RENDER_LIMIT)
+    doc = data.decode("utf-8", "replace") if data is not None else ""
+    inside = _RENDER_BODY.search(doc)
+    if RENDER_MARK not in doc[:600] or not inside:
+        return None
+    inside = re.sub(r"<!--.*?-->", "", inside.group(1), flags=re.DOTALL)
+    if _RENDER_ACTIVE.search(inside):
+        return None
+    pictures = {}
+    for p in _md_blocks(body):
+        pic = _MD_IMAGE.match(p)
+        if pic:
+            pictures.setdefault(_cid(pic.group(2).strip()), pic.group(2).strip())
+
+    def embed(m):
+        src, icon = m.group(2), _ICON_URL.match(m.group(2))
+        if icon:
+            src = email_icon(icon.group(1), icon.group(2)) or src
+        elif src.startswith("cid:") and src[4:] in pictures:
+            src = image(pictures[src[4:]]) or src
+        return m.group(1) + src + m.group(3)
+    return _RENDER_IMG.sub(embed, inside)
+
+
+def _draft_head(text):
+    """(frontmatter {key: value}, body) of a draft's .md."""
+    head, body = {}, text.lstrip("\ufeff").replace("\r\n", "\n")
     if body.startswith("---\n"):
         end = body.find("\n---", 4)
         if end != -1:
+            last = ""
             for line in body[4:end].split("\n"):
                 k, sep, v = line.partition(":")
-                if sep and k.strip() and v.strip():
-                    head.append((k.strip(), v.strip().strip('"').strip("'")))
+                if last == "attachments" and line.strip().startswith("- "):   # one file per line
+                    head[last] = ", ".join(x for x in (head.get(last), line.strip()[2:].strip()) if x)
+                elif sep and k.strip():
+                    last = k.strip().lower()
+                    if v.strip():
+                        head[last] = v.strip()
             body = body[end + 4:].lstrip("\n")
-    keys = ("to", "cc", "subject", "phone", "via")
-    rows = "".join('<tr><th>%s</th><td>%s</td></tr>' % (_esc(k.capitalize()), _esc(v)[:300])
-                   for k, v in head if k.lower() in keys)
-    paras = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
-    cls = "bubble" if rec["kind"] == "text" else "para"
-    items = "".join('<p class="%s">%s</p>' % (cls, _esc(p).replace("\n", "<br>")) for p in paras[:200])
+    return head, body
+
+
+def _email_html(body, image):
+    """An email draft's body as it reads when sent. IMAGE(src) gives a data: address or None."""
+    out, boxes = [], []
+    for p in _md_blocks(body)[:400]:
+        lines = [x.strip() for x in p.split("\n") if x.strip()]
+        mark, pic = _MD_MARK.match(p), _MD_IMAGE.match(p)
+        icon = _MD_ICON.match(lines[0]) if lines else None
+        if mark:
+            kind, words = mark.group(1), _md_inline(mark.group(2) or "")
+            if kind.startswith("/"):
+                if boxes and boxes[-1] == kind[1:]:
+                    boxes.pop()
+                    out.append("</div>")
+            elif kind == "label":
+                out.append('<p class="label">%s</p>' % words)
+            else:
+                if kind == "reference":
+                    out.append("</div>" * len(boxes) + '<p class="label ref">%s</p>' % words)
+                    del boxes[:]
+                boxes.append(kind)
+                out.append('<div class="box %s">' % kind)
+                if kind == "summary" and words:
+                    out.append('<p class="para"><strong>%s</strong></p>' % words)
+        elif _MD_FENCE.match(lines[0]) and len(lines) > 1 and lines[-1] == "```":
+            out.append("<pre>%s</pre>" % _esc("\n".join(p.split("\n")[1:-1])))
+        elif pic:
+            src = image(pic.group(2).strip()) if image else None
+            out.append('<p class="para"><img src="%s" alt="%s"></p>' % (src, _esc(pic.group(1))) if src else
+                       '<p class="para nopic">Picture: %s</p>' % _esc(pic.group(1) or os.path.basename(pic.group(2))))
+        elif icon:
+            src = email_icon(ICON_VERSION, icon.group(1).lower())
+            out.append('<p class="head">%s%s</p>' % (
+                '<img src="%s" alt="" width="32" height="32">' % src if src else "", _md_inline(icon.group(2))))
+            if len(lines) > 1:
+                out.append('<p class="para">%s</p>' % _md_inline("\n".join(lines[1:])))
+        elif all(_MD_OL.match(x) for x in lines) or all(_MD_UL.match(x) for x in lines):
+            rows = []
+            for x in lines:
+                m = _MD_OL.match(x)
+                sign, words = (m.group(1) + ".", m.group(2)) if m else ("•", _MD_UL.match(x).group(1))
+                if words.startswith("[ ] "):
+                    sign, words = "☐", words[4:]
+                rows.append('<tr><td class="mk">%s</td><td>%s</td></tr>' % (sign, _md_inline(words)))
+            out.append('<table class="list">%s</table>' % "".join(rows))
+        else:
+            out.append('<p class="para">%s</p>' % _md_inline(p))
+    return "".join(out) + "</div>" * len(boxes)
+
+
+def draft_view_page(rec, text, image=None, sent=None):
+    """An email or text draft as a read-only page with no script: its header lines, then SENT (from
+    sent_body: the email as it goes out), else the .md's own words, every character escaped: an
+    email formatted, or a text as one bubble per message."""
+    head, body = _draft_head(text)
+    head = {k: v if k == "footer" else v.strip('"').strip("'") for k, v in head.items()}
+    rows = "".join('<tr><th>%s</th><td>%s</td></tr>' % (k.capitalize(), _esc(head[k][:300]))
+                   for k in ("from", "to", "cc", "subject", "phone", "via") if head.get(k))
+    files = [os.path.basename(x.strip().strip('"').strip("'")) for x in head.get("attachments", "").split(",") if x.strip()]
+    if files and rec["kind"] == "email":
+        rows += '<tr><th>Attached</th><td>%s</td></tr>' % "<br>".join(_esc(x) for x in files[:20])
+    if rec["kind"] == "text":
+        items = "".join('<p class="bubble">%s</p>' % _esc(p.strip()).replace("\n", "<br>")
+                        for p in [x for x in re.split(r"\n\s*\n", body) if x.strip()][:200])
+    elif sent:
+        items = '<div class="sent">%s</div>' % sent
+    else:
+        items = ('<p class="para">%s</p>' % _esc(head["greeting"]) if head.get("greeting") else "") + _email_html(body, image)
+        items += '<p class="after">Your signature is added when it sends.</p>'
+        if head.get("footer"):
+            items += '<p class="after foot">%s</p>' % _md_inline(head["footer"])
     return ("<!doctype html><html><head><meta charset=\"utf-8\"><title>%s</title><style>"
-            "body{font:15px/1.55 -apple-system,system-ui,sans-serif;margin:0;padding:18px 22px;color:#222;background:#fff}"
-            "table{border-collapse:collapse;margin:0 0 14px;font-size:13.5px}th{text-align:left;color:#777;"
-            "font-weight:500;padding:2px 14px 2px 0}td{padding:2px 0}.para{margin:0 0 12px;white-space:normal}"
-            ".bubble{max-width:75%%;margin:0 0 8px auto;background:#0a84ff;color:#fff;padding:8px 12px;"
-            "border-radius:16px}hr{border:0;border-top:1px solid #e5e5e0;margin:0 0 14px}"
-            "</style></head><body>%s%s</body></html>"
-            % (_esc(rec["title"]), ("<table>%s</table><hr>" % rows) if rows else "", items)).encode("utf-8")
+            "body{font:14px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;margin:0;padding:20px 24px;color:#15233a;background:#fff}"
+            ".mail{max-width:640px;margin:0 auto;overflow-wrap:anywhere}.mail.full{max-width:780px}"
+            ".env{border-collapse:collapse;margin:0 0 14px;font-size:13px}.env th{text-align:left;color:#52627d;"
+            "font-weight:500;padding:2px 14px 2px 0;vertical-align:top}.env td{padding:2px 0}.para{margin:0 0 15px}"
+            ".head{margin:22px 0 12px;font-size:15px;font-weight:700}.list{border-collapse:collapse;margin:0 0 15px}"
+            ".list td{vertical-align:top;padding:0 0 6px}.list .mk{text-align:right;white-space:nowrap;padding-right:8px}"
+            "a{color:#15233a}img{max-width:100%%;height:auto;display:block}.nopic{color:#52627d;font-style:italic}"
+            "code{background:#e9edf3;border-radius:3px;padding:1px 5px;font:12.5px Menlo,Consolas,monospace}"
+            "pre{background:#f2f5fa;border:1px solid #dbe0ea;border-radius:6px;padding:12px 14px;margin:0 0 15px;font:13px/1.55 Menlo,Consolas,monospace;white-space:pre-wrap}"
+            ".box{border:1px solid #dbe0ea;border-radius:10px;padding:16px 18px 2px;margin:0 0 16px}.summary{border-left:4px solid #a3ff12}"
+            ".reference{background:#f2f5fa}.label{margin:18px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#52627d;font-weight:700}"
+            ".ref{border-top:2px solid #15233a;padding-top:10px}.after{margin:20px 0 0;font-size:12px;color:#52627d}"
+            ".foot{border-top:1px solid #ddd;padding-top:12px}.head img{display:inline-block;vertical-align:middle;margin-right:10px}"
+            ".bubble{max-width:75%%;width:fit-content;margin:0 0 8px auto;background:#0a84ff;color:#fff;padding:8px 12px;"
+            "border-radius:16px}hr{border:0;border-top:1px solid #dbe0ea;margin:0 0 16px}"
+            "</style></head><body><div class=\"mail%s\">%s%s</div></body></html>"
+            % (_esc(rec["title"]), " full" if sent else "", ('<table class="env">%s</table><hr>' % rows) if rows else "", items)).encode("utf-8")
+
+
+def draft_images(md, biz, hp):
+    """IMAGE(src) for draft_view_page: a picture named beside the draft MD, as a data: address. The
+    file passes the same checks as every file this server shows, inside the business folder."""
+    left = [VIEW_IMAGES_TOTAL]
+
+    def image(src):
+        if re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", src) or "\x00" in src:
+            return None
+        path = os.path.normpath(os.path.join(os.path.dirname(md), src))
+        found = hp.checked_file(path, biz, tuple(_VIEW_IMAGES), min(VIEW_IMAGE_LIMIT, left[0]))
+        data = hp.read_checked(found[0], found[1], VIEW_IMAGE_LIMIT) if found else None
+        if data is None:
+            return None
+        left[0] -= len(data)
+        return "data:%s;base64,%s" % (_VIEW_IMAGES[os.path.splitext(found[0])[1].lower()], base64.b64encode(data).decode("ascii"))
+    return image
 
 
 def home_drafts():
@@ -1683,7 +1939,9 @@ class Handler(BaseHTTPRequestHandler):
             data = hp.read_checked(found[0], found[1], hdr.MD_LIMIT) if found else None
             if data is None:
                 return self.refuse(404, "not found")
-            return self.answer(200, draft_view_page(rec, data.decode("utf-8", "replace")), PAGE_TYPE)
+            text, image = data.decode("utf-8", "replace"), draft_images(found[0], biz, hp)
+            sent = sent_body(found[0], found[1], text, biz, hp, image) if rec["kind"] == "email" else None
+            return self.answer(200, draft_view_page(rec, text, image, sent), PAGE_TYPE)
         if len(parts) == 4 and parts[3] == "alive":
             if site not in ("", "same-origin") or dest not in ("", "empty"):
                 return self.refuse(403, "forbidden")
@@ -1691,11 +1949,13 @@ class Handler(BaseHTTPRequestHandler):
             if not hdr.DRAFT_ID.match(did):
                 return self.refuse(404, "not found")
             hd, hp = home_data(), home_posts()
-            _biz, rec = hdr.find(business, project, did, hd, hp)
+            biz, rec = hdr.find(business, project, did, hd, hp)
             port = hdr.preview_port(rec["url"]) if rec and rec["kind"] in hdr.LIVE_KINDS else None
             if not port:
                 return self.refuse(404, "not found")
-            return self.json_answer(200, {"alive": preview_alive(port)})
+            found = hdr.file_check(rec, 0, biz, hd, hp)
+            url = preview_address(rec["kind"], port, found[0]) if found else None
+            return self.json_answer(200, {"alive": bool(url), "url": url})
         if len(parts) == 5 and parts[3] == "media":
             if site not in ("", "same-origin") or dest not in ("", "empty", "image", "video", "audio"):
                 return self.refuse(403, "forbidden")

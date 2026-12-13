@@ -610,7 +610,11 @@ def enclosing_business(p):
         return named
     parts = p.split(os.sep)
     for i in range(len(parts) - 1, 0, -1):
-        above = os.sep.join(parts[:i]) or os.sep
+        above = os.sep.join(parts[:i])
+        if i == 1:
+            # The top: / on a Mac, C: with its separator on Windows. A bare C: there means the
+            # folder this chat is open on, which made every folder look inside that business.
+            above += os.sep
         owner = business_of(above)
         if owner and owner != p and is_within(p, owner):
             return owner

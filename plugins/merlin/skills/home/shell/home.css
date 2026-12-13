@@ -425,6 +425,12 @@ html[data-mode="light"] .nextbtn{background:linear-gradient(#f6fbe9,#f6fbe9) pad
 html[data-mode="light"] .dwchip{background:#ffffff;color:#15233c;border-color:#9cc93a}
 html[data-mode="light"] .dwchip b{color:#4d7a12}
 
+/* page-drafts-wide 2026-12-12: a page draft (a call prep sheet, a post board) takes the whole window.
+   Its info column is gone; only a note, when it has one, sits under the page. */
+#dw.dwwide .dwbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+#dw.dwwide .dwinfo:empty{display:none}
+#dw.dwwide .dwpage{height:min(78vh,1100px)}
+
 /* drafts-narrow 2026-12-10: the drafts window stacks its info column under the media when the
    window itself is narrow (a container query, since the pane can be wide while the window is not),
    and a photo or video draft uses the full pane width in a narrow pane, over the side menu. */
@@ -477,15 +483,11 @@ html[data-mode="dark"] .sell{background:linear-gradient(180deg,rgba(30,46,78,.72
 .sell .sl{margin:0;font-size:14.5px;line-height:1.55;color:var(--app-muted);max-width:62ch}
 .sell .seg{align-self:flex-start}
 .sell .seg button{height:30px;padding:0 14px;font-size:12.5px}
-.sell .cols{display:grid;grid-template-columns:1.5fr 1fr;gap:22px}
-.sell .cols.one{grid-template-columns:1fr}
 .sell h3{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint);margin:0 0 8px}
 .sell ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
 .sell li{position:relative;padding-left:22px;font-size:13.5px;line-height:1.45;color:var(--app-muted)}
 .sell li b{color:var(--app-ink);font-weight:600}
 .sell li::before{content:"";position:absolute;left:2px;top:6px;width:9px;height:5px;border-left:1.8px solid var(--app-where);border-bottom:1.8px solid var(--app-where);transform:rotate(-45deg)}
-.sell .soon li::before{width:7px;height:7px;top:5px;border:1.5px solid var(--app-faint);border-radius:50%;transform:none}
-.sell .soon li{color:var(--app-faint)}
 .sell .works{font:500 10px/1.5 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint)}
 .sell .sellsamp{display:flex}
 .sell .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0;padding:0;border:0}
@@ -498,7 +500,7 @@ html[data-mode="dark"] .sell .go{background:linear-gradient(#15233c,#15233c) pad
 .sellback{position:absolute;z-index:3;top:12px;right:16px}
 .sell .go:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
 /* Narrow pane: the card sits at the bottom so the sample's own tabs stay in sight above it. */
-@media (max-width:700px){.sell{padding:20px;top:auto;bottom:12px;transform:translateX(-50%);max-height:calc(100% - 150px)}.sell h2{font-size:24px}.sell .cols{grid-template-columns:1fr;gap:14px}}
+@media (max-width:700px){.sell{padding:20px;top:auto;bottom:12px;transform:translateX(-50%);max-height:calc(100% - 150px)}.sell h2{font-size:24px}}
 
 /* ---------- the Guides window (2026-12-11): overlay glass (app-v1 section 15) with the guides page framed ---------- */
 .gw{position:fixed;inset:0;z-index:55}

@@ -440,7 +440,16 @@ Tell the user, in this order:
 4. End the reply with this line, on its own and last, with the real folder
    name:
 
-   > **➡️ Next: close this chat. In Claude, click Create Environment, then New environment. Next to Folders click + Add, then Choose…, pick the <Project> folder and click Open. Work on this project in that new chat.**
+   > **➡️ Next: close this chat. In your Merlin home, open Projects, find <Project> and click Open in Claude. Work on this project in that new chat.**
+
+   A saved Claude environment is optional. Never tell the user a project
+   needs one. When they ask for one, give these steps: in Claude, click
+   Create Environment, then New environment, next to Folders click + Add,
+   then Choose…, pick the <Project> folder and click Open.
+
+   When their Merlin home is off or cannot open, end with this instead: in
+   Claude's Code tab, click New, then the folder button under the message
+   box, then Open folder..., and pick the <Project> folder.
 
    When this chat is already open on that folder, leave that line out and
    say the project is ready to work on here.

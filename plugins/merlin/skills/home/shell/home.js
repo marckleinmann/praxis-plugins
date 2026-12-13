@@ -291,7 +291,7 @@
 
   /* The sales card over a locked add-on's sample (free-home-first-view, 2026-12-11). The words were
      approved on 2026-12-11 after a builder and a trade contractor review. Every line names
-     something the add-on does today; "soon" lists what is coming. An add-on with "audiences" gets a
+     something the add-on does today; nothing here promises what is coming. An add-on with "audiences" gets a
      switch, one set of lines and one landing page each. A url must start with SITE. */
   var SELL = {
     construction: {
@@ -329,7 +329,6 @@
         ['Ads', 'Builds, runs and reads your Facebook and Instagram ads.'],
         ['Campaign plans', 'Plans a campaign: every post, every video and the words for each channel.'],
         ['Lead follow-up', 'Drafts a reply to every lead from your ads, for you to send.']],
-      soon: ['Video from a written idea (Higgsfield)', 'Posting through Postiz', 'Google ads and analytics', 'One report across every channel'],
       works: 'Works with fal.ai · Blotato · Facebook and Instagram',
       go: 'See Merlin for Marketing', url: SITE + 'marketing'
     },
@@ -1630,12 +1629,6 @@
     var ul = $('#sellToday');
     ul.textContent = '';
     (part.today || []).forEach(function (r) { ul.appendChild(add(el('li'), el('b', null, r[0] + '.'), document.createTextNode(' ' + r[1]))); });
-    var soon = Array.isArray(w.soon) ? w.soon : [];
-    $('#sellSoonBox').hidden = !soon.length;
-    $('#sellCols').classList.toggle('one', !soon.length);
-    var sl = $('#sellSoon');
-    sl.textContent = '';
-    soon.forEach(function (s) { sl.appendChild(el('li', null, s)); });
     $('#sellWorks').textContent = w.works || '';
     $('#sellWorks').hidden = !w.works;
     $('#sellSamp').hidden = !$('#sellSamp').querySelector('button');
@@ -3020,6 +3013,7 @@
     box.classList.toggle('dwpg', d.kind === 'page' || d.kind === 'email');
     box.classList.toggle('dwtx', d.kind === 'text');
     box.classList.toggle('dwlv', !!DR_LIVE[d.kind]);
+    box.classList.toggle('dwwide', d.kind === 'page');
     drSave(d.project, { id: d.id, min: false });
     drHint(d, false);
     var old = stage.querySelector('video');
@@ -3080,7 +3074,8 @@
     }
     var info = $('#dwInfo');
     info.textContent = '';
-    add(info, drInfoBox('For', drWhoOf(d) + (d.client && d.client !== d.project ? ' (' + d.project + ')' : '')),
+    if (d.kind === 'page') { if (d.note) info.appendChild(drInfoBox('Note', d.note)); }
+    else add(info, drInfoBox('For', drWhoOf(d) + (d.client && d.client !== d.project ? ' (' + d.project + ')' : '')),
       d.session ? drInfoBox('Answer in', d.session) : null,
       drInfoBox('Made', drWhen(d.made) || '—'),
       drInfoBox(d.files.length > 1 ? 'Files' : 'File', d.files.map(function (x) { return x.name; }).join(', ')),
@@ -3140,7 +3135,11 @@
     var tok = dr.liveTok = {};
     stage.appendChild(wait);
     fetchFor(d.alive, PV_TIMEOUT, function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { return !!(j && j.alive === true); }, function () { return false; })
+      .then(function (j) {
+        /* the preview that holds this draft now; it may have moved off the recorded port */
+        if (!j || j.alive !== true) return null;
+        return typeof j.url === 'string' && DR_PREVIEW.test(j.url) ? j.url : d.preview;
+      }, function () { return null; })
       .then(function (alive) {
         if (dr.cur !== d || dr.liveTok !== tok) return;
         wait.remove();
@@ -3151,7 +3150,7 @@
           stage.appendChild(add(el('div', 'dwclosed'), 'Editing is closed. Ask ',
             el('b', null, d.session || 'Claude'), ' to reopen it.'));
           fr.src = f.url;
-        } else { fr.src = d.preview; drHint(d, true); }
+        } else { fr.src = alive; drHint(d, true); }
         stage.appendChild(fr);
       });
   }
