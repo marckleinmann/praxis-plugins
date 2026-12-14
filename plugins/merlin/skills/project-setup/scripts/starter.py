@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Make the two starter projects, Marketing and Executive, in a business folder.
+"""Make the three starter projects, ChiefOfStaff, Executive and Marketing, in a business folder.
 
-    python3 starter.py --where-json JSON_OR_PATH [--yes]
+    python3 starter.py --where-json JSON_OR_PATH [--yes [--asked]]
 
 --where-json takes the output of `setup.sh --where`, as adopt.py does. Without --yes it prints
-the plan and writes nothing. With --yes, for each of Marketing and Executive, in that order:
+the plan and writes nothing. With --yes, for each name in starter_names.py, in that order:
 
   - a folder of that name already in the business folder is never touched: it is reported as
     `exists` (and `registered` when the manifest already lists a project of that name);
@@ -16,12 +16,16 @@ The words are the Starter layout's in project-setup/SKILL.md. The Marketing brie
 depend on whether the Merlin Marketing add-on is installed (a name in
 ~/.claude/plugins/installed_plugins.json starting with `merlin-marketing@`).
 
+It refuses unless the --where JSON says `"access": true`: Merlin cannot work in these folders until
+a chat on one of them can reach the whole business folder. A JSON without that key refuses too.
+
+Only an open first setup (`"first_setup": true` in that JSON) gets its folders unasked. For anyone
+else --yes makes nothing and prints `ask_first`, what to ask; --asked says the person said yes.
+
 Prints JSON: {"made": [...], "skipped": [{"name", "reason"}], "planned": [...]} and exits 0, or
 {"refused": "<reason>"} with exit 2, writing nothing. Standard library only.
 
-Added 2026-12-11 (free-home-first-view): a free user's setup makes both projects by
-default, with no question. Merlin setup runs it in its report step when Praxis connect is not
-installed.
+Merlin setup runs it in its report step, for every install.
 """
 import argparse
 import contextlib
@@ -33,7 +37,17 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAMES = ('Marketing', 'Executive')
+
+
+def load_beside(filename, modname):
+    """A script in this folder, loaded by its path (Python run with -I leaves the folder off the path)."""
+    spec = importlib.util.spec_from_file_location(modname, os.path.join(HERE, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+NAMES = load_beside('starter_names.py', 'merlin_starter_names').NAMES
 
 
 def emit(obj, code=0):
@@ -47,7 +61,9 @@ def read_where(arg):
         w = json.loads(text)
     except ValueError:
         emit({'refused': 'the --where JSON could not be read'}, 2)
-    return w, text
+    if not isinstance(w, dict):
+        emit({'refused': 'the --where JSON could not be read'}, 2)
+    return w
 
 
 def marketing_installed():
@@ -62,7 +78,13 @@ def marketing_installed():
 
 
 def brief(name, today, mk):
-    if name == 'Marketing':
+    if name == 'ChiefOfStaff':
+        purpose = ('Start here. The place for anything that covers more than one project, or when you don\'t know '
+                   'where it belongs.')
+        does = 'Creates your projects, answers questions across all of them, and shows what is on your plate.'
+        isnt = 'The place where a project\'s own work gets done. That happens in a chat on that project.'
+        rules = 'Nothing is sent, posted or deleted without your yes.'
+    elif name == 'Marketing':
         purpose = 'Posts, ads, photos and the website: everything that brings in work.'
         does = ('The image and ad tools are on in this project: edit a photo, make an image, make an ad.' if mk else
                 'Holds your posts, ads, photos and website work. The image and ad tools of Merlin for Marketing '
@@ -83,6 +105,9 @@ def brief(name, today, mk):
 
 
 def next_move(name, mk):
+    if name == 'ChiefOfStaff':
+        return ('Tell Claude in this folder about one job, client or area of work you want a project for. '
+                'Say: set up a project.')
     if name == 'Marketing':
         if mk:
             return ('Open the Marketing tab in your Merlin home to see your posts, calendar and photos. '
@@ -113,13 +138,6 @@ def registered_names(manifest):
     return out
 
 
-def load_adopt():
-    spec = importlib.util.spec_from_file_location('merlin_adopt', os.path.join(HERE, 'adopt.py'))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def register(adopt, w, name):
     """adopt.py's --register for one name. Returns None when it worked, else the reason."""
     out = io.StringIO()
@@ -146,8 +164,9 @@ def main(argv):
     ap = argparse.ArgumentParser(prog='starter')
     ap.add_argument('--where-json', required=True, metavar='JSON_OR_PATH')
     ap.add_argument('--yes', action='store_true')
+    ap.add_argument('--asked', action='store_true', help='the person was asked about the missing folders and said yes')
     a = ap.parse_args(argv)
-    w, raw = read_where(a.where_json)
+    w = read_where(a.where_json)
     business, manifest = w.get('business'), w.get('manifest')
     if w.get('layout') not in ('hq', 'flat') or not business or not manifest or not os.path.isdir(business):
         emit({'refused': 'no business folder is set up yet: run Merlin setup first'}, 2)
@@ -155,6 +174,9 @@ def main(argv):
         emit({'refused': 'a move of Merlin\'s files into the HQ folder is not finished'}, 2)
     if not os.path.isfile(manifest):
         emit({'refused': 'Merlin\'s settings file (manifest.yaml) is missing'}, 2)
+    if w.get('access') is not True:
+        emit({'refused': 'Merlin cannot reach your whole business folder yet, and it needs to. Say yes to folder '
+                         'access in Merlin setup first. No folder was made'}, 2)
     mk = marketing_installed()
     regs = registered_names(manifest)
     today = datetime.date.today().isoformat()
@@ -170,14 +192,33 @@ def main(argv):
         planned.append({'name': name, 'folder': folder})
     if not a.yes:
         emit({'planned': planned, 'skipped': skipped, 'made': []})
-    adopt = load_adopt()
+    if planned and w.get('first_setup') is not True and not a.asked:
+        emit({'ask_first': 'Nothing was made: this business was set up before, so its owner decides. Ask them one '
+                           'question that names the folders in planned. Only on their yes, run this again with '
+                           '--yes --asked.', 'planned': planned, 'skipped': skipped, 'made': []})
+    adopt = load_beside('adopt.py', 'merlin_adopt')
     for p in planned:
         name, folder = p['name'], p['folder']
-        os.mkdir(folder)
-        for sub in ('knowledge', 'outputs', 'updates'):
-            os.mkdir(os.path.join(folder, sub))
-        write_new(os.path.join(folder, 'brief.md'), brief(name, today, mk))
-        write_new(os.path.join(folder, 'CONTINUITY.md'), continuity(name, today, mk))
+        try:
+            os.mkdir(folder)
+        except OSError as e:
+            skipped.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
+            continue
+        mine = [(os.rmdir, folder)]
+        try:
+            for sub in ('knowledge', 'outputs', 'updates'):
+                os.mkdir(os.path.join(folder, sub))
+                mine.append((os.rmdir, os.path.join(folder, sub)))
+            for fn, text in (('brief.md', brief(name, today, mk)), ('CONTINUITY.md', continuity(name, today, mk))):
+                write_new(os.path.join(folder, fn), text)
+                mine.append((os.remove, os.path.join(folder, fn)))
+        except OSError as e:
+            # Half a folder would read as one of the user's own. Take out only what this run put there.
+            for undo, path in reversed(mine):
+                with contextlib.suppress(OSError):
+                    undo(path)
+            skipped.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
+            continue
         why = register(adopt, w, name)
         if why:
             skipped.append({'name': name, 'reason': 'folder made, not added to the project list: ' + why})

@@ -615,10 +615,34 @@
     return null;
   }
 
-  /* A builder's folder: construction projects on a card, and no regular ones. It opens on Construction. */
+  /* A builder's folder: construction projects on a card, and no regular ones. It opens on Construction.
+     The starter projects setup makes for everyone (p.starter) are not counted, here only: the start-up
+     hook's construction_page() makes the same choice, and the two change together. */
   function homeView() {
     var a = cardAddon();
-    return a && cardProjects().length && !regularProjects().length ? a.id : 'projects';
+    var regular = regularProjects().filter(function (p) { return !p.starter; });
+    return a && cardProjects().length && !regular.length ? a.id : 'projects';
+  }
+
+  /* The name a person reads for a project: "Chief of Staff" for the folder ChiefOfStaff. Links, task
+     tags and look-ups keep p.name. */
+  function shownName(p) {
+    return p && typeof p.shown === 'string' && p.shown ? p.shown : p.name;
+  }
+
+  /* Where projects are made from: Chief of Staff, or the business folder when it has no such project. */
+  function startPlace() {
+    var all = (HOME && HOME.projects) || [];
+    var chief = all.filter(function (p) { return p.makes_projects && p.exists; })[0];
+    if (chief) return el('b', null, shownName(chief));
+    return add(el('span', null, 'your business folder, '), el('b', null, base(HOME.business.folder)));
+  }
+
+  /* The same, from a project's name alone. */
+  function shownFor(name) {
+    var all = (HOME && HOME.projects) || [];
+    for (var i = 0; i < all.length; i++) if (all[i].name === name) return shownName(all[i]);
+    return name;
   }
 
   /* ---------------------------------------------------------------- projects */
@@ -661,12 +685,12 @@
     var c = el('div', 'card pc click');
     c.tabIndex = 0;
     c.setAttribute('role', 'link');
-    c.setAttribute('aria-label', p.name);
+    c.setAttribute('aria-label', shownName(p));
     c.dataset.go = '#project/' + encodeURIComponent(p.name);
     var who = el('div');
     who.style.minWidth = '0';
-    add(who, el('div', 'nm', p.name), el('div', 'lab', 'Project'));
-    add(c, add(el('div', 'row1'), el('div', 'mono', p.name.slice(0, 2)), who));
+    add(who, el('div', 'nm', shownName(p)), el('div', 'lab', 'Project'));
+    add(c, add(el('div', 'row1'), el('div', 'mono', shownName(p).slice(0, 2)), who));
     var status = p.continuity && p.continuity.status;
     if (status) add(c, el('p', 'st', plain(status)));
     var meta = el('div', 'meta');
@@ -743,7 +767,7 @@
     grid.textContent = '';
     var shown = 0, withP1 = 0, needs = 0;
     list.forEach(function (p) {
-      if (q && p.name.toLowerCase().indexOf(q) < 0) return;
+      if (q && p.name.toLowerCase().indexOf(q) < 0 && shownName(p).toLowerCase().indexOf(q) < 0) return;
       if (filt === 'p1' && !(p.tasks && p.tasks.p1)) return;
       if (filt === 'stale') { var d = updatedDays(p); if (d == null || d < STALE_DAYS) return; }
       shown++;
@@ -794,11 +818,11 @@
     np.hidden = con && !withCard;
     np.textContent = '';
     if (con && withCard) {
-      add(np, el('b', null, 'Start a new construction project.'), ' Open a Claude chat on your company folder, ',
-        el('b', null, base(HOME.business.folder)), ', attach the plans and say the line below. Claude makes the project folder and its dashboard. Nothing is made from this page.', sayRow('start a new construction project'));
+      add(np, el('b', null, 'Start a new construction project.'), ' Open a Claude chat on ', startPlace(),
+        ', attach the plans and say the line below. Claude makes the project folder and its dashboard. Nothing is made from this page.', sayRow('start a new construction project'));
     } else if (!con) {
-      add(np, el('b', null, 'Start a new project.'), ' Open a Claude chat on your company folder, ',
-        el('b', null, base(HOME.business.folder)), ', and say the line below. Claude makes the project folder. Nothing is made from this page.', sayRow('start a new project'));
+      add(np, el('b', null, 'Start a new project.'), ' Open a Claude chat on ', startPlace(),
+        ', and say the line below. Claude makes the project folder. Nothing is made from this page.', sayRow('start a new project'));
     }
   }
 
@@ -855,7 +879,7 @@
 
   function drawProject(p) {
     $('#pkind').textContent = 'Project';
-    $('#pname').textContent = p.name;
+    $('#pname').textContent = shownName(p);
     var c = p.continuity;
     var status = c && c.status;
     $('#pstate').textContent = status ? plain(status) : '';
@@ -2872,7 +2896,7 @@
     return drWaiting(d.project).filter(function (x) { return (x.client || '') === (d.client || ''); });
   }
 
-  function drWhoOf(d) { return d.client || d.project; }
+  function drWhoOf(d) { return d.client || shownFor(d.project); }
 
   function drWhen(s) {
     var t = Date.parse(s || '');
@@ -3075,7 +3099,7 @@
     var info = $('#dwInfo');
     info.textContent = '';
     if (d.kind === 'page') { if (d.note) info.appendChild(drInfoBox('Note', d.note)); }
-    else add(info, drInfoBox('For', drWhoOf(d) + (d.client && d.client !== d.project ? ' (' + d.project + ')' : '')),
+    else add(info, drInfoBox('For', drWhoOf(d) + (d.client && d.client !== d.project ? ' (' + shownFor(d.project) + ')' : '')),
       d.session ? drInfoBox('Answer in', d.session) : null,
       drInfoBox('Made', drWhen(d.made) || '—'),
       drInfoBox(d.files.length > 1 ? 'Files' : 'File', d.files.map(function (x) { return x.name; }).join(', ')),
@@ -3206,7 +3230,7 @@
         var chip = pvBtn('dwchip', 'Show the drafts waiting for your yes', '');
         chip.id = 'dwChip';
         add(chip, el('b', null, mine.length + (mine.length === 1 ? ' draft' : ' drafts') + ' waiting'),
-          el('span', null, ' · ' + name), el('span', 'dwchip-up', ' ▲'));
+          el('span', null, ' · ' + shownFor(name)), el('span', 'dwchip-up', ' ▲'));
         chip.addEventListener('click', (function (n, id, m) { return function () { drOpenProject(n, id, m); }; })(name, s.id, mine));
         document.body.appendChild(chip);
         return;

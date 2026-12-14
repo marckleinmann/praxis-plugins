@@ -30,7 +30,7 @@ Before asking, show exactly what will happen: the recipient and the text, the pa
 
 ## Where Merlin may write
 
-**One project per chat.** A chat writes only to the project it was opened on; the status line's "Open on:" line names it. Work for another project becomes a task tagged with that project. A chat opened on the business folder itself asks which project before writing. Reading is free; name the file you read. **Client folders:** a client folder holds the client's facts in its own `CLAUDE.md` and one folder per job; each job is a project. A job chat may change the client's `CLAUDE.md` only when the user asks, after showing the change. A chat opened on the client folder itself writes nothing else and asks the user to reopen it on one job.
+**One project per chat.** A chat writes only to the project it was opened on; the status line's "Open on:" line names it. Work for another project becomes a task tagged with that project. A chat opened on the business folder itself asks which project before writing. Projects are created from a chat on `ChiefOfStaff`, or on the business folder when there is none. Reading is free; name the file you read. **Client folders:** a client folder holds the client's facts in its own `CLAUDE.md` and one folder per job; each job is a project. A job chat may change the client's `CLAUDE.md` only when the user asks, after showing the change. A chat opened on the client folder itself writes nothing else and asks the user to reopen it on one job.
 
 Inside the business folder only:
 
@@ -67,7 +67,7 @@ The floor, in every reply:
 
 ## Getting started and getting help
 
-- New install: run `merlin:setup`. It offers the folder this conversation is open on as the business folder, or else a folder named after the business in Dropbox (in Documents without Dropbox), creates the starter folders there, runs the about-me and company interviews, offers a first project, and explains each step before it changes anything. A folder Praxis prepared keeps everything in it: setup checks what is there and asks only about what is missing.
+- New install: run `merlin:setup`. It offers the folder this conversation is open on as the business folder, or else a folder named after the business in Dropbox (in Documents without Dropbox), creates Merlin's files there, runs the about-me and company interviews, makes three starter projects (Chief of Staff, Executive, Marketing), and explains each step before it changes anything. A folder Praxis prepared keeps everything in it: setup checks what is there and asks only about what is missing.
 - The full rules: `merlin:rules`.
 
 ## Core skills

@@ -23,10 +23,12 @@ read.
 
 ## Where it runs
 
-Run it in the Claude desktop app's Code tab, with the chat open on the business
-folder itself, because a new job always starts from the company folder. If the chat
-is open on a project folder, ask the user to reopen it on the business folder and
-stop.
+Run it in the Claude desktop app's Code tab, with the chat open on Chief of Staff
+(the `ChiefOfStaff` folder), because that is where projects are made, or on the
+business folder itself when there is no `ChiefOfStaff` folder. A chat already open on
+the business folder may run it too. From Chief of Staff, never send the user to the
+business folder. If the chat is open on any other project folder, ask the user to open
+Chief of Staff instead and stop.
 
 ## The scripts
 

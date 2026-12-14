@@ -21,13 +21,15 @@ In a construction folder (one holding job.json, construction/settings.json or Jo
 folder inside a job.json folder) while the construction add-on is installed and switched on, it
 opens the home only when that add-on ships home/card.json: one project's folder opens that
 project's dashboard inside the home (#construction/<page id>), a business or HQ folder with no
-regular projects opens on Construction, one with regular projects too on Projects. Its text then
+regular projects opens on Construction, one with regular projects too on Projects (the starter
+projects setup makes for everyone are not counted for that choice). Its text then
 also tells Claude not to open the add-on's own dashboard address, which the add-on's hook gives
 as the fallback. An add-on release with no card file keeps it quiet there.
 
 A regular project (not a construction folder) opens on an add-on's tab inside the home in place
 of its own page when the manifest ties it to one: the project's own `home: <add-on id>` line
-(for example `home: training`), else a `home_pages:` page that sits in the project's folder (the
+(for example `home: training`), the marketing add-on for a project named Marketing with no such line
+while that add-on is on, else a `home_pages:` page that sits in the project's folder (the
 marketing dashboard in the Marketing folder opens #marketing). A `home:` add-on that is neither
 installed and switched on nor given a page, or a page that fails its checks, is never chosen, so
 the project then opens on its own page as before. An add-on that is installed but has no page of
@@ -427,8 +429,9 @@ def construction_page(folder, info, where, project, addon, listed_job=None):
     opens that project's dashboard inside the home, "#<add-on id>/<page id>", the id the home
     gives that project's card; the home shows its Construction list when that project is not
     among its cards. A builder's business or HQ folder with no regular projects opens on
-    Construction; one with regular projects too opens on Projects. Any other folder opens where
-    it would without the add-on."""
+    Construction; one with regular projects too opens on Projects. The starter projects setup
+    makes for everyone are not counted here, as home.js homeView() does not count them. Any other
+    folder opens where it would without the add-on."""
     c = real(folder)
     aid = addon.get("id") if isinstance(addon.get("id"), str) and addon["id"] else "construction"
     if where == "job":
@@ -439,7 +442,7 @@ def construction_page(folder, info, where, project, addon, listed_job=None):
         job = c if os.path.isfile(os.path.join(c, JOB_MARKER)) else None
     if job:
         return "con_project", clean_name(os.path.basename(job)), "#%s/%s" % (aid, data_mod().page_id(job))
-    if where in ("business", "hq") and not regular_projects(info):
+    if where in ("business", "hq") and not [p for p in regular_projects(info) if not data_mod().is_starter(p)]:
         return "con_" + where, None, "#" + quote(aid, safe=FRAGMENT_SAFE)
     return where, project, None
 
@@ -461,7 +464,8 @@ def owning_project(info, path):
 def project_tab(info, project):
     """The add-on tab a regular project opens on, inside the home: (fragment, label) or None.
     First the project's own `home: <add-on id>` line in the manifest, when that add-on is
-    installed and switched on here or has a `home_pages:` page. Else the `home_pages:` page that sits in that project's folder and passes every
+    installed and switched on here or has a `home_pages:` page; a project named Marketing with no
+    such line has the marketing add-on's tab while that add-on is on. Else the `home_pages:` page that sits in that project's folder and passes every
     check, for example the marketing dashboard in the Marketing folder. Else the page of a shared
     `linked_folders:` entry whose `project:` line names it. A project with none of these opens on
     its own page as before."""
@@ -471,12 +475,18 @@ def project_tab(info, project):
                   if isinstance(r.get("id"), str) and r["id"] and r["id"] != "construction")
     if not labels:
         return None
-    _name, _projects, text = hd.read_manifest(info["manifest"])
+    _name, projects, text = hd.read_manifest(info["manifest"])
     pages = hd.home_page_files(info["business"], info["manifest"], set(labels))
-    tab = hd.project_home_tabs(text).get(project)
+    # An add-on kept to one project is off for the user and on in that project's own settings, so
+    # the project folders are read too, as the home's own page reads them.
+    base = os.path.split(info["manifest"])[0]
+    folders = [real(os.path.join(base, ppath) if ppath else os.path.join(info["business"], pname))
+               for pname, ppath in projects]
+    states = hd.addon_states(rows, hd.read_plugins(info["business"], [f for f in folders if inside(info["business"], f)]),
+                             set())
+    tab = hd.home_tabs_with_starters(text, [project], states).get(project)
     if tab in labels:
-        live = tab in pages or any(a.get("id") == tab and a.get("state") == "activated" for a in
-                                   hd.addon_states(rows, hd.read_plugins(info["business"]), set()))
+        live = tab in pages or any(a.get("id") == tab and a.get("state") == "activated" for a in states)
         if live:
             return "#" + quote(tab, safe=FRAGMENT_SAFE), labels[tab]
     for key in sorted(pages):

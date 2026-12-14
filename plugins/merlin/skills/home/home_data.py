@@ -73,9 +73,16 @@ The JSON document (dates are YYYY-MM-DD, times are local YYYY-MM-DDTHH:MM:SS):
                "hq": path or null, "manifest": path or null, "ambiguous": [paths]},
   "projects": [{
       "id": page id (below), "name", "path", "exists": bool, "has_job_json": bool,
+      "shown": the name to show a person, only different from "name" for a starter project
+               ("Chief of Staff" for ChiefOfStaff). Links, paths and task tags keep "name",
+      "starter": bool, one of the starter projects setup makes (starter_names.py). They do not
+                 count as regular projects when the page chooses its opening page,
+      "makes_projects": bool, the starter project new projects are made from (Chief of Staff),
       "label": "design" or null (the manifest entry's `label:` line; any other value is null),
-      "home_tab": add-on id or null (the manifest entry's `home:` line; the page shows a button to
-                  that add-on's tab when the add-on has one),
+      "home_tab": add-on id or null (the manifest entry's `home:` line, else the tab a starter
+                  project has of its own: marketing for a project named Marketing, while that
+                  add-on is activated; the page shows a button to that add-on's tab when the
+                  add-on has one),
       "brief": null or {"file": "brief.md", "purpose", "does", "not_for", "rule"}: each the first
                line of that part of brief.md, or null when it is empty or "not decided yet",
       "continuity": null or {
@@ -209,6 +216,7 @@ never hands the server a path.
 import argparse
 import datetime
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -251,6 +259,36 @@ def plugin_root():
     """The plugin folder: this file sits at <plugin>/skills/home/home_data.py."""
     parts = _here_parts()
     return os.sep.join(parts[:-3]) or os.sep
+
+
+_STARTERS = {}
+
+
+def starters():
+    """starter_names.py, the one list of starter project names, loaded by its path once. With the
+    file missing no project is a starter and every name shows as written."""
+    if 'mod' not in _STARTERS:
+        path = os.path.join(plugin_root(), 'skills', 'project-setup', 'scripts', 'starter_names.py')
+        try:
+            spec = importlib.util.spec_from_file_location('merlin_starter_names', path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        except (OSError, ImportError):
+            mod = None
+        _STARTERS['mod'] = mod
+    return _STARTERS['mod']
+
+
+def is_starter(name):
+    """True when NAME is exactly one of the starter projects' names."""
+    mod = starters()
+    return bool(mod) and name in mod.NAMES
+
+
+def shown_name(name):
+    """The name a person reads for project NAME: its own, but for a starter project with another."""
+    mod = starters()
+    return mod.SHOWN.get(name, name) if mod else name
 
 
 def default_addons_file():
@@ -561,6 +599,22 @@ def project_home_tabs(text):
     line, for example `home: training`. Whether the id names a known add-on is the caller's
     check. The Merlin home opens on that add-on's tab for a chat in that project's folder."""
     return dict((k, v) for k, v in project_fields(text, 'home').items() if PAGE_KEY_RE.match(v))
+
+
+def home_tabs_with_starters(text, names, states):
+    """project_home_tabs, plus the tab a starter project has of its own: a listed project named
+    exactly Marketing, with no `home:` line, has the marketing add-on's id while that add-on's
+    state in STATES (addon_states) is activated. Any `home:` line of its own wins."""
+    tabs = project_home_tabs(text)
+    mod = starters()
+    if not mod:
+        return tabs
+    said = project_fields(text, 'home')
+    on = set(a.get('id') for a in states if a.get('state') == 'activated')
+    for name, tab in mod.HOME_TABS.items():
+        if name in names and name not in said and tab in on:
+            tabs[name] = tab
+    return tabs
 
 
 # ------------------------------------------------------------------ a page from the business folder
@@ -1864,7 +1918,6 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     dp = data_paths(layout, hq)
     name, projects_raw, _text = read_manifest(dp['manifest'])
     labels = project_labels(_text)
-    home_tabs = project_home_tabs(_text)
     name_source = 'manifest'
     if not name or name == STARTER_NAME:
         name, name_source = os.path.basename(business.rstrip(os.sep)) or business, 'folder'
@@ -1885,7 +1938,9 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
             continue
         projects.append({'id': page_id(path), 'name': pname, 'path': path, 'exists': os.path.isdir(path),
                          'has_job_json': os.path.isfile(os.path.join(path, 'job.json')),
-                         'label': labels.get(pname), 'home_tab': home_tabs.get(pname)})
+                         'shown': shown_name(pname), 'starter': is_starter(pname),
+                         'makes_projects': bool(starters()) and pname == starters().CHIEF,
+                         'label': labels.get(pname), 'home_tab': None})
 
     info, lists, reg = task_lists(dp['manifest'], dp['task_list'])
     by, total, untracked = tasks_by_project([p['name'] for p in projects], lists, reg)
@@ -1912,6 +1967,10 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
     installed = read_plugins(business, [p['path'] for p in projects if p['exists']])
     addons_path = addons_file or default_addons_file()
     rows, found = read_addon_list(addons_path)
+    states = addon_states(rows, installed, read_catalog())
+    home_tabs = home_tabs_with_starters(_text, set(p['name'] for p in projects), states)
+    for p in projects:
+        p['home_tab'] = home_tabs.get(p['name'])
 
     addon_ids = set(r.get('id') for r in rows if isinstance(r.get('id'), str))
     def holder_of(path):
@@ -1948,7 +2007,7 @@ def read_home(folder, addons_file=None, now=None, job_seconds=JOB_SCAN_SECONDS):
         'about_me': read_about_me(dp['about_me']),
         'businesses': read_businesses(dp['memory']),
         'plugins': {'installed': installed, 'merlin': merlin_version(installed)},
-        'addons': addon_states(rows, installed, read_catalog()),
+        'addons': states,
         'addons_file': {'path': addons_path, 'found': found},
         'home_pages': pages,
         'own_pages': own,

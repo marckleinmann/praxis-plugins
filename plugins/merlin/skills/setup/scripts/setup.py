@@ -8,7 +8,8 @@ the plugin folder is found from this file's own location.
 
 Modes (one per run):
   --check                 report only; writes nothing anywhere
-                          (its second line is "praxis-connect: installed" or "not installed")
+                          (its second line is "praxis-connect: installed" or "not installed"; its
+                          third is "First setup: not finished", only while a first setup is open)
   --connect-present       print only that line: whether Praxis connect is installed, read from
                           ~/.claude/plugins/installed_plugins.json; writes nothing
   --suggest [NAME]        print the folders to offer, in order. First the open folder (the
@@ -35,7 +36,10 @@ Modes (one per run):
                           Refuses when --data (the plugin option) names a different folder, and
                           when this computer already has a business folder (the option or the pointer
                           names a folder whose about-me holds more than its starter files) and DIR is
-                          another one: that is the change-folder step, --change-to.
+                          another one: that is the change-folder step, --change-to. With --yes, on a
+                          computer with no pointer before, notes in setup's record that a first setup
+                          is open (first_setup: started), unless DIR already holds notes about the
+                          user that Praxis did not prepare
   --change-to DIR [--yes] [--name N]
                           the change-folder step: name the current business folder, refuse DIR for
                           the same reasons --suggest refuses an open folder (or when --data names
@@ -49,11 +53,15 @@ Modes (one per run):
                           HQ created beside it; and into a new <folder name>-HQ when the
                           business folder has neither
   --skeleton [--name N]   same copy, used by the interactive setup; N, the business name,
-                          goes into a manifest.yaml this run creates
+                          goes into a manifest.yaml this run creates. Notes an open first setup too,
+                          when it creates the HQ folder and the record says nothing yet
+  --first-setup-done      note in setup's record that the first setup is finished. Refuses while
+                          folder access is not granted; nothing to do when no first setup is open
   --set-name NAME         write NAME into manifest.yaml, only where it still reads
                           `name: My Business`; a name already there is never changed
   --grant [--yes]         add the business folder to permissions.additionalDirectories in
-                          ~/.claude/settings.json (preview without --yes; backup first)
+                          ~/.claude/settings.json (preview without --yes; backup first). Required:
+                          setup does not finish without it
   --auto-update [--yes]   turn on automatic updates for Merlin: add "autoUpdate": true to the
                           praxis-plugins entry under extraKnownMarketplaces in ~/.claude/settings.json,
                           with the source copied from what the install registered (preview without
@@ -76,7 +84,7 @@ Modes (one per run):
   --where                 print the business folder, its HQ folder (where Merlin's own files sit)
                           and every data path, as JSON. With no HQ yet, new_hq names the one
                           the starter files would go into, and the data paths are inside it.
-                          Writes nothing.
+                          `access` says whether the folder access is granted. Writes nothing.
   --move-to-hq [DIR] [--yes]
                           turn an older flat business folder (DIR, default the business folder)
                           into the HQ layout. Preview lists each rename of Merlin's own items
@@ -256,9 +264,10 @@ def sha256_file(p):
 def load_record():
     try:
         with open(RECORD, encoding='utf-8') as f:
-            return json.load(f)
+            saved = json.load(f)
     except (OSError, ValueError):
         return {}
+    return saved if isinstance(saved, dict) else {}
 
 
 def save_record(rec):
@@ -298,14 +307,77 @@ def pointer_check(data):
     return 'mismatch', 'This computer\'s note of your business folder (~/.merlin/instance.json) names %s, not this business folder. The plugin setting wins: Merlin rewrites that note from it at the next session start.' % named
 
 
+def load_json(path):
+    """The JSON in PATH. Some Windows editors put a byte mark at the start of a file, and a file with
+    nothing in it says nothing: neither is damage."""
+    with open(path, encoding='utf-8-sig') as f:
+        text = f.read()
+    return json.loads(text) if text.strip() else {}
+
+
 def settings_has(data):
     try:
-        with open(SETTINGS, encoding='utf-8') as f:
-            s = json.load(f)
+        s = load_json(SETTINGS)
     except (OSError, ValueError):
         return False
-    dirs = (s.get('permissions') or {}).get('additionalDirectories') or []
-    return any(isinstance(x, str) and canon(x) == data for x in dirs)
+    perms = s.get('permissions') if isinstance(s, dict) else None
+    dirs = perms.get('additionalDirectories') if isinstance(perms, dict) else None
+    return isinstance(dirs, list) and any(isinstance(x, str) and canon(x) == data for x in dirs)
+
+
+def access_folder(data):
+    """The folder the access line names: the business folder, also when DATA is the HQ inside it."""
+    rule, business, _hq, _clash = find_hq(data)
+    return business if rule == 1 else data
+
+
+def has_access(data):
+    """True when a chat on any project can reach the whole business folder. The one check that the
+    report, --where, --grant and --first-setup-done all read."""
+    return settings_has(access_folder(data))
+
+
+# ------------------------------------------------------------------ the first setup
+
+# setup's record says where a first setup stands: "started" until step 10 ends it with
+# --first-setup-done, then "done". A record without the field, every install before it existed, counts
+# as done.
+FIRST_SETUP = 'first_setup'
+FIRST_SETUP_LINE = 'First setup: not finished'
+
+
+def first_setup_open():
+    return load_record().get(FIRST_SETUP) == 'started'
+
+
+def note_first_setup():
+    """Note an open first setup, only where the record says nothing about one yet."""
+    rec = load_record()
+    if not rec.get(FIRST_SETUP):
+        rec[FIRST_SETUP] = 'started'
+        save_record(rec)
+
+
+def set_up_before(d):
+    """True when folder D holds notes about the user from an earlier setup. A folder Praxis prepared
+    holds notes too, but its owner has not set up Merlin yet."""
+    _rule, _business, _hq, clash = find_hq(d)
+    return any(holds_about_me(c) and not read_receipt(c) for c in (clash or [d]))
+
+
+def first_setup_done(data):
+    if not first_setup_open():
+        say('First setup: nothing to do. No first setup is open on this computer.')
+        return 0
+    if not has_access(data):
+        say('First setup: not finished. Merlin cannot reach your whole business folder yet, and it needs to. Run '
+            'setup\'s folder access step first. Nothing was written.')
+        return 2
+    rec = load_record()
+    rec[FIRST_SETUP] = 'done'
+    save_record(rec)
+    say('First setup: finished.')
+    return 0
 
 
 def codex_status():
@@ -1115,9 +1187,13 @@ def choose(root, target, option, yes):
     if not yes:
         say('Preview only. Nothing was changed. Run again with --yes after the user says yes.')
         return 0
+    # Read before anything is written: the pointer and the record change below.
+    first = not os.path.lexists(POINTER) and not set_up_before(want)
     if not os.path.isdir(want):
         os.makedirs(want)
     write_pointer(root, want)
+    if first:
+        note_first_setup()
     say('Done. The folder exists and %s names it. It counts from now on, in this session too.' % POINTER_WORDS)
     return 0
 
@@ -1998,9 +2074,9 @@ def write_json_atomic(path, obj):
     """Write OBJ to PATH through a temp file. Returns None, or a sentence saying why it failed.
 
     On Windows the replace fails while another program holds the file open."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.merlin-tmp'
     try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(obj, f, indent=2)
             f.write('\n')
@@ -2018,8 +2094,7 @@ def write_json_atomic(path, obj):
 def read_json_file(path):
     """(object, problem). problem is None, 'missing', 'invalid' or 'not an object'."""
     try:
-        with open(path, encoding='utf-8') as f:
-            obj = json.load(f)
+        obj = load_json(path)
     except FileNotFoundError:
         return None, 'missing'
     except (OSError, ValueError):
@@ -2213,30 +2288,49 @@ def auto_update_undo(rec):
 
 # ------------------------------------------------------------------ settings grant
 
+# What the user hears when their settings file cannot be used. Setup stops there.
+SETTINGS_DAMAGED = ('Your Claude Code settings file can\'t be read, so Merlin won\'t touch it. Email '
+                    'support@praxisatwork.com and Praxis will help you fix it.')
+SETTINGS_BUSY = 'Another program may have it open. Close other Claude windows and run setup again.'
+
+
 def grant(data, yes):
-    if settings_has(data):
-        say('Folder access: already granted. ~/.claude/settings.json lists %s. Nothing to change.' % data)
+    folder = access_folder(data)
+    if settings_has(folder):
+        say('Folder access: already granted. ~/.claude/settings.json lists %s. Nothing to change.' % folder)
         return 0
     exists = os.path.exists(SETTINGS)
     if exists:
         try:
-            with open(SETTINGS, encoding='utf-8') as f:
-                settings = json.load(f)
+            settings = load_json(SETTINGS)
         except ValueError:
             say('Folder access: ~/.claude/settings.json is not valid JSON, so setup will not edit it. Nothing was written.')
+            say(SETTINGS_DAMAGED)
+            return 2
+        except OSError as e:
+            say('Folder access: ~/.claude/settings.json cannot be opened (%s), so setup will not edit it. Nothing was '
+                'written.' % (e.strerror or e))
+            say(SETTINGS_BUSY)
             return 2
         if not isinstance(settings, dict):
             say('Folder access: ~/.claude/settings.json is not a JSON object. Nothing was written.')
+            say(SETTINGS_DAMAGED)
             return 2
     else:
         settings = {}
     perms = settings.get('permissions')
     if perms is not None and not isinstance(perms, dict):
         say('Folder access: "permissions" in ~/.claude/settings.json is not an object. Nothing was written.')
+        say(SETTINGS_DAMAGED)
+        return 2
+    if perms and not isinstance(perms.get('additionalDirectories') or [], list):
+        say('Folder access: "additionalDirectories" in ~/.claude/settings.json is not a list. Nothing was written.')
+        say(SETTINGS_DAMAGED)
         return 2
     say('Folder access: setup will add one line to ~/.claude/settings.json, under permissions.additionalDirectories:')
-    say('  "%s"' % data)
-    say('This lets a session opened in one of your project folders read and write the whole business folder. Nothing else in the file changes.')
+    say('  "%s"' % folder)
+    say('This is required. It lets a chat opened on one of your projects read and write the whole business folder, and '
+        'Merlin cannot work without it. Nothing else in the file changes.')
     if not yes:
         say('Preview only. Nothing was written. Run again with --yes after the user says yes.')
         return 0
@@ -2249,9 +2343,14 @@ def grant(data, yes):
     backups = os.path.join(run_state, 'setup', 'backups')
     backup = None
     if exists:
-        os.makedirs(backups, exist_ok=True)
         backup = os.path.join(backups, 'claude-settings.json.%s' % stamp())
-        shutil.copy2(SETTINGS, backup)
+        try:
+            os.makedirs(backups, exist_ok=True)
+            shutil.copy2(SETTINGS, backup)
+        except OSError:
+            say('Folder access: read-only. The business folder cannot be written, so no backup can be kept. Nothing '
+                'was written.')
+            return 2
     created_perms = perms is None
     if created_perms:
         perms = {}
@@ -2260,16 +2359,23 @@ def grant(data, yes):
     created_dirs = dirs is None
     if created_dirs:
         dirs = []
-    dirs = list(dirs) + [data]
+    dirs = list(dirs) + [folder]
     perms['additionalDirectories'] = dirs
     err = write_json_atomic(SETTINGS, settings)
     if err:
         say('Folder access: %s Nothing was changed.' % err)
         return 2
     rec = load_record()
-    rec['settings'] = {'added': data, 'created_file': not exists, 'created_permissions': created_perms,
-                       'created_additional': created_dirs, 'backup': backup,
+    # A line setup added before, for a folder the user has since changed away from, stays in the
+    # record, so --remove takes out both.
+    old = rec.get('settings') or {}
+    also = [x for x in [old.get('added')] + list(old.get('also') or []) if x and x != folder]
+    rec['settings'] = {'added': folder, 'created_file': not exists or bool(old.get('created_file')),
+                       'created_permissions': created_perms or bool(old.get('created_permissions')),
+                       'created_additional': created_dirs or bool(old.get('created_additional')), 'backup': backup,
                        'written_sha256': sha256_file(SETTINGS)}
+    if also:
+        rec['settings']['also'] = also
     save_record(rec)
     say('Folder access: added. %s' % ('Backup of the previous file: %s' % backup if backup else 'The file did not exist before; setup created it.'))
     return 0
@@ -2399,10 +2505,12 @@ def remove(data, yes, keys):
     if os.path.exists(POINTER):
         plan.append('delete %s' % POINTER_WORDS)
     s = rec.get('settings')
+    added = [s['added']] + list(s.get('also') or []) if s else []
     if s:
-        plan.append('take %s back out of ~/.claude/settings.json' % s['added'])
-    elif data and settings_has(data):
-        plan.append('leave the folder-access line for %s in ~/.claude/settings.json: setup has no record of adding it' % data)
+        plan.append('take %s back out of ~/.claude/settings.json' % ' and '.join(added))
+    elif data and has_access(data):
+        plan.append('leave the folder-access line for %s in ~/.claude/settings.json: setup has no record of adding it'
+                    % access_folder(data))
     if rec.get('auto_update'):
         plan.append('turn automatic updates for Merlin back off in ~/.claude/settings.json and Claude Code\'s own '
                     'list, as they were before setup (this also undoes turning them on yourself since)')
@@ -2440,8 +2548,10 @@ def remove(data, yes, keys):
         return 0
 
     if s and os.path.exists(SETTINGS):
-        same = sha256_file(SETTINGS) == s.get('written_sha256')
-        if same and s.get('created_file'):
+        # With lines for two folders there is no one copy to go back to: they come out one by one.
+        same = len(added) == 1 and sha256_file(SETTINGS) == s.get('written_sha256')
+        # A backup means the file was there before the line went in, so it goes back to that copy.
+        if same and s.get('created_file') and not s.get('backup'):
             os.remove(SETTINGS)
             say('Folder access: removed. Setup had created ~/.claude/settings.json and nothing else changed it since, so it was deleted.')
         elif same and s.get('backup') and os.path.exists(s['backup']):
@@ -2449,15 +2559,14 @@ def remove(data, yes, keys):
             say('Folder access: removed. ~/.claude/settings.json is back to the copy saved before setup changed it.')
         else:
             try:
-                with open(SETTINGS, encoding='utf-8') as f:
-                    settings = json.load(f)
+                settings = load_json(SETTINGS)
             except ValueError:
-                say('Folder access: ~/.claude/settings.json is not valid JSON now, so setup did not edit it. Remove the line for %s by hand.' % s['added'])
+                say('Folder access: ~/.claude/settings.json is not valid JSON now, so setup did not edit it. Remove the line for %s by hand.' % ' and '.join(added))
                 settings = None
             if settings is not None:
                 perms = settings.get('permissions') or {}
                 dirs = perms.get('additionalDirectories') or []
-                keep = [x for x in dirs if not (isinstance(x, str) and canon(x) == s['added'])]
+                keep = [x for x in dirs if not (isinstance(x, str) and canon(x) in added)]
                 if keep or not s.get('created_additional'):
                     perms['additionalDirectories'] = keep
                 else:
@@ -2472,7 +2581,7 @@ def remove(data, yes, keys):
                         json.dump(settings, f, indent=2)
                         f.write('\n')
                     os.replace(tmp, SETTINGS)
-                say('Folder access: removed the line for %s. The rest of ~/.claude/settings.json was kept; it had changed since setup.' % s['added'])
+                say('Folder access: removed the line for %s. The rest of ~/.claude/settings.json was kept; it had changed since setup.' % ' and '.join(added))
     if rec.get('auto_update'):
         auto_update_undo(rec)
     if has_block:
@@ -2699,13 +2808,35 @@ def unadopted(root, p):
     return [c['name'] for c in found]
 
 
-def adopt_words(names):
+def chief_folder(root, business):
+    """The name of the starter project projects are made from (Chief of Staff), when its folder is in
+    the BUSINESS folder, else None. The name comes from project-setup's starter_names.py."""
+    if root is None:
+        return None
+    script = os.path.join(root, 'skills', 'project-setup', 'scripts', 'starter_names.py')
+    keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('merlin_starter_names', script)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.CHIEF if os.path.isdir(os.path.join(business, mod.CHIEF)) else None
+    except Exception:
+        return None
+    finally:
+        sys.dont_write_bytecode = keep
+
+
+def adopt_words(names, chief=None):
     """One plain line naming folders that are not projects yet, the first few by name, and the step
-    that adds them."""
+    that adds them: in a chat on CHIEF, the Chief of Staff folder, when there is one."""
     shown = ', '.join(names[:ADOPT_SHOWN])
     more = len(names) - ADOPT_SHOWN
     if more > 0:
         shown += ', and %d more' % more
+    if chief:
+        return ('Folders in your business folder that are not Merlin projects yet: %s. To add %s, open a chat on the '
+                '%s folder and say: adopt my existing projects.' % (shown, 'it' if len(names) == 1 else 'them', chief))
     return ('Folders in your business folder that are not Merlin projects yet: %s. To add %s, run '
             'merlin:project-setup and say: adopt my existing projects.' % (shown, 'it' if len(names) == 1 else 'them'))
 
@@ -2713,9 +2844,12 @@ def adopt_words(names):
 def report(root, data, source, created=None, kept=None):
     say('Merlin setup report')
     say(connect_line())
+    if first_setup_open():
+        say(FIRST_SETUP_LINE)
     say('')
     checks = []
     names = []
+    chief = None
     if data is None:
         checks.append(('missing', 'Business folder: none chosen yet. Run setup\'s folder step: it asks which folder to use and records it.'))
     else:
@@ -2756,11 +2890,16 @@ def report(root, data, source, created=None, kept=None):
                 # Folders the user already has that are not projects yet. Not named while a move is
                 # unfinished: a half-made HQ folder would read as one of them.
                 names = [] if moving else unadopted(root, p)
+                chief = chief_folder(root, p['business'])
                 if names:
-                    checks.append(('optional', adopt_words(names)))
+                    checks.append(('optional', adopt_words(names, chief)))
         status, msg = pointer_check(data)
         checks.append(('problem' if status == 'mismatch' else status, msg))
-        checks.append(('ok' if settings_has(data) else 'optional', 'Folder access in ~/.claude/settings.json: %s' % ('granted' if settings_has(data) else 'not granted (offered on a yes)')))
+        access = has_access(data)
+        checks.append(('ok' if access else 'missing', 'Folder access in ~/.claude/settings.json: %s' % (
+            'granted' if access else 'not granted. It is required: without it, a chat on one of your projects cannot '
+            'reach the rest of your business folder. Next: setup\'s folder access step adds it after a yes (say: '
+            'check my Merlin setup)')))
     checks.append(auto_update_check())
     cs = codex_status()
     if cs['codex']:
@@ -2776,8 +2915,10 @@ def report(root, data, source, created=None, kept=None):
     say('')
     nxt = next((m for s, m in checks if s in ('missing', 'problem')), None)
     if not nxt and names:
-        nxt = adopt_words(names)
-    say('Next action: %s' % (nxt if nxt else 'nothing is missing. Next: set up your first project, a folder inside your business folder for one job, client or area of work.'))
+        nxt = adopt_words(names, chief)
+    say('Next action: %s' % (nxt if nxt else (
+        'nothing is missing. Next: open a chat on %s and say: set up a project. A project is a folder for one job, '
+        'client or area of work.' % ('the %s folder inside your business folder' % chief if chief else 'your business folder'))))
     return 0
 
 
@@ -2791,11 +2932,16 @@ def where(data, source):
     """
     if data is None:
         out = {'folder': None, 'source': None, 'rule': None, 'layout': 'unset', 'business': None,
-               'hq': None, 'new_hq': None, 'ambiguous': []}
+               'hq': None, 'new_hq': None, 'ambiguous': [], 'access': False, 'first_setup': first_setup_open()}
         out.update({k: None for k in DATA_KEYS})
     else:
         out = paths(data)
         out['source'] = source
+        # Whether a chat on any project can reach the whole business folder. starter.py refuses
+        # unless it is true.
+        out['access'] = has_access(data)
+        # starter.py makes its folders unasked only in an open first setup.
+        out['first_setup'] = first_setup_open()
     # The record of a move into the HQ folder that stopped before it finished, or None. Read by the
     # same check every writing step here uses (unfinished_moves), so a script that only reads this
     # JSON, such as project-setup's adopt step, refuses exactly when setup does.
@@ -2825,7 +2971,7 @@ def main(argv):
     g.add_argument('--suggest', metavar='NAME', nargs='?', const='')
     g.add_argument('--inspect', metavar='DIR')
     for m in ('check', 'skeleton-only', 'skeleton', 'grant', 'auto-update', 'codex-status', 'codex-block', 'explain-memory', 'remove', 'where',
-              'task-lane', 'connect-present'):
+              'task-lane', 'connect-present', 'first-setup-done'):
         g.add_argument('--' + m, action='store_true')
     g.add_argument('--set-name', metavar='NAME', help='write the business name into a manifest.yaml that still says My Business')
     g.add_argument('--key-store', metavar='NAME')
@@ -2878,6 +3024,8 @@ def main(argv):
         return set_name(data, a.set_name)
     if a.grant:
         return grant(data, a.yes)
+    if a.first_setup_done:
+        return first_setup_done(data)
     if a.auto_update:
         return auto_update(data, a.yes)
     if a.codex_block:
@@ -2891,7 +3039,12 @@ def main(argv):
         if root is None:
             say('setup: cannot find the plugin folder from %s. Nothing was written.' % __file__)
             return 2
+        new_hq = find_hq(data)[0] == 4
         created, kept = copy_skeleton(root, data, (a.name or '').strip() or None)
+        # With the plugin's own folder setting filled in, --choose never runs: the HQ folder this
+        # run made is then the first sign of a first setup. Never for --skeleton-only or --change-to.
+        if a.skeleton and new_hq:
+            note_first_setup()
         return report(root, data, source, created, kept)
     return report(root, data, source)
 
