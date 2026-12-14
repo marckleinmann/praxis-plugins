@@ -128,6 +128,11 @@ case "${1:-}" in
     python3_copy "$([ "${2:-}" = "--yes" ] && echo 1 || echo 0)"
     exit $?
     ;;
+  --move-copies)   # runs at the start of a chat too: no look at git or node, which takes time
+    find_python
+    [ ${#PY[@]} -gt 0 ] || { echo "Settings copies: Python 3 is needed to move them. Nothing was written."; exit 2; }
+    exec "${PY[@]}" "$HERE/setup.py" "$@"
+    ;;
 esac
 
 PRE_OUT="$(prereqs)"

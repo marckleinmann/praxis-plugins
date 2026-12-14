@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.19",
-      "hash": "1b81e724337aeb5229bc17ccf35373c97897a5472dea13858b00a6cce76b190a",
+      "version": "1.7.20",
+      "hash": "bf3aaafb33f4ca1e6cad037d9f883a403c1c0b2d03acd314488ba0a3d0ff81b2",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,15 +30,15 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "bddfa65761f16b6e0b974653b6e85fffc17660057cc995b9b93796e9b17a28f9",
-        ".codex-plugin/plugin.json": "6c66875ca2623094c2003bf1ef8c1edb92a863ff1f1a5e5508afae12af5aa021",
+        ".claude-plugin/plugin.json": "a0dada4dcb5d1869598396500010f9b55ea273620c3af11aceb1b230a78332a5",
+        ".codex-plugin/plugin.json": "828f09c597795916e86974b7e30ebdcedeb857195993d275c10951bbc6776375",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/home-start.sh": "4e7af8c84e440c003eca3d545591e8f06a544e5cba60b661bbe35c0acf2bb0fe",
         "hooks/home_context.py": "671fec30db3b89b6410f62e50d0a480a802281511b07b58517a61794bd5ce635",
         "hooks/home_prompt.py": "1c8672b170e2653b6edb3fd21dd65bbe32f135c7df27d08569f6960efe94b0e8",
         "hooks/hooks.json": "929dd81495dd5d5b792fcfd23036c1a8b2a9887c3214403c3efd94f1f6be7303",
-        "hooks/session-start.sh": "8114e325414bd007d53cbf7e8593cface60eba87f4dd87688ccb6fcd9c475c0d",
+        "hooks/session-start.sh": "147729f176ec9aa83e960755dfdabd3a0cee9f7164b46718f11accac9918cee1",
         "lib/engine/triage-tasks/claim_id.py": "c7fc9ffc753eeaf39f6de3c96b0b37d8ca6c7972cc0f77236183886a2a22a18b",
         "lib/engine/triage-tasks/tasklists.py": "cc019807e59d86bb007c07e72c856d698179bd1bd589594b3fca0cb560cb4af9",
         "lib/engine/triage-tasks/triage.py": "4fba829b12d1059e8c12a498b722377ee1caa64a1d9c355094fc2ecd68d13191",
@@ -121,8 +121,8 @@
         "skills/setup/scripts/forms.py": "a056fe1a7352f5975ad1e8fb3fc0bc25c334658b952c8da5c3c38a3d6c6a873e",
         "skills/setup/scripts/known-hashes.json": "bfc29a3521aba599bf1aa2b715a9ea4b7b4981eddd5a460c1b1972184b68fd8f",
         "skills/setup/scripts/node_pkg.sh": "3ab1c2a6cfb1f62062bf120049b1a7036e2f884c54111cb5d115533ba9e3cd2e",
-        "skills/setup/scripts/setup.py": "90d2750a1b1c89911ef8e909bae1e5ef5f16efbff3c939d1ddb7df8f967b6619",
-        "skills/setup/scripts/setup.sh": "35b4689a390b93ebbb0ca6dc7546e3e15319f6ff3b7d41b090c5a300239eca1b",
+        "skills/setup/scripts/setup.py": "931722a74f0dac4d1a6d33bea0e02fdcdcadb532485c6e075bd59e38a30035f6",
+        "skills/setup/scripts/setup.sh": "d5536d573aed6f1ced6ef9705388be70cc3a1bd4e7844003c2014ca2e39ef866",
         "skills/task-management/SKILL.md": "092fa6593084bc8e8f4a896db398fb2305baf2011fe21633e2d41ce3b4f0f4a4",
         "skills/task-management/per-folder.md": "6f3f58ca43a9540dc5b130d06898de99a1b3854de9f50e875f065b450c99a7e8",
         "skills/task-management/stale-triage.md": "739576ceef3799ba37368c6dabedcf0fea879e7ce4d20117d30012e66219fd03"

@@ -17,7 +17,8 @@
 #     status tells the user to run /merlin:setup.
 #
 # Only the hook may read plugin variables; skills and their scripts never get them.
-# Honours a HOME override. Needs bash only: no python3, no node.
+# Honours a HOME override. Needs bash only: no python3, no node. One step uses Python when it is
+# there, and is left for the next start when it is not: moving old settings copies (below).
 
 set -u
 
@@ -396,6 +397,61 @@ if [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "nots
     fi
   fi
 fi
+# The settings copies line: Merlin up to 1.7.18 kept copies of ~/.claude/settings.json in its run-state
+# folder, and that file can hold keys while the business folder is often a synced one. setup.py
+# --move-copies takes them out, to ~/.merlin/backups. It runs here when such a copy is there, and after
+# a version change until it got through once (copies-due), for a folder that was the business folder
+# before. It runs beside the start-up, which waits three seconds for it at most: a copy a sync service
+# keeps online can take longer. While such a move is still running, the next start leaves it alone
+# (copies-moving: its number and when it began, believed for ten minutes). How many were moved waits in
+# copies-moved until a start has said it. Only a ready folder counts. A failure says nothing and is
+# tried again at the next start.
+COPIES_LINE=""
+if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
+  case "$HQ_RULE" in
+    3) OLD_COPIES="$HQ_DIR/state/setup/backups" ;;
+    *) OLD_COPIES="$HQ_DIR/live/state/setup/backups" ;;
+  esac
+  if [ -n "$UPDATE_LINE" ] && [ -f "$POINTER_DIR/setup-record.json" ]; then
+    : 2>/dev/null > "$POINTER_DIR/copies-due" || true
+  fi
+  MOVE=0
+  [ -f "$POINTER_DIR/copies-due" ] && MOVE=1
+  for f in "$OLD_COPIES"/claude-settings.json.*; do
+    if [ -e "$f" ]; then MOVE=1; break; fi
+  done
+  if [ "$MOVE" = 1 ] && [ -f "$POINTER_DIR/copies-moving" ]; then
+    MOVER=""; SINCE=""
+    read -r MOVER SINCE 2>/dev/null < "$POINTER_DIR/copies-moving" || true
+    case "${MOVER:-x}${SINCE:-x}" in
+      *[!0-9]*) ;;
+      *) [ "$(($(date +%s) - SINCE))" -lt 600 ] && kill -0 "$MOVER" 2>/dev/null && MOVE=0 ;;
+    esac
+    [ "$MOVE" = 1 ] && rm -f "$POINTER_DIR/copies-moving" 2>/dev/null
+  fi
+  if [ "$MOVE" = 1 ] && [ -w "$POINTER_DIR" ]; then
+    bash "$ROOT/skills/setup/scripts/setup.sh" --move-copies --at-start --data "$(to_native "$DATA")" </dev/null >/dev/null 2>&1 &
+    MOVER=$!
+    TICKS=0
+    while [ "$TICKS" -lt 30 ] && kill -0 "$MOVER" 2>/dev/null; do sleep 0.1 2>/dev/null || break; TICKS=$((TICKS + 1)); done
+    if kill -0 "$MOVER" 2>/dev/null; then
+      { printf '%s %s\n' "$MOVER" "$(date +%s)" > "$POINTER_DIR/copies-moving"; } 2>/dev/null
+    fi
+  fi
+  # One start takes the count and says it: the rename is what makes it one.
+  SAID="$POINTER_DIR/.copies-moved.$$"
+  if [ -f "$POINTER_DIR/copies-moved" ] && mv "$POINTER_DIR/copies-moved" "$SAID" 2>/dev/null; then
+    MOVED=0
+    while read -r n; do n=${n%$'\r'}; case "$n" in ""|*[!0-9]*) ;; *) MOVED=$((MOVED + n)) ;; esac; done 2>/dev/null < "$SAID"
+    rm -f "$SAID" 2>/dev/null
+    case "$MOVED" in
+      0) ;;
+      1) COPIES_LINE="an old copy of their Claude settings file" ;;
+      *) COPIES_LINE="${MOVED} old copies of their Claude settings file" ;;
+    esac
+    [ -n "$COPIES_LINE" ] && COPIES_LINE="Settings copies: in your first reply, tell the user once, in one plain line, that Merlin moved ${COPIES_LINE} out of their business folder, to this computer only (~/.merlin/backups)."
+  fi
+fi
 # The layouts line: the user's own copies of built-in layouts (the email look). This hook never
 # hashes a file. After an update it only leaves a flag in the run-state folder, and while the flag
 # is there it asks the model to run forms.py status, which compares the copies, writes
@@ -426,6 +482,10 @@ if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
 fi
 [ -n "$UPDATE_LINE" ] && STATUS="${STATUS}
 ${UPDATE_LINE}"
+# The start-up text has a limit. The layouts line keeps until the next start, so it steps back.
+[ -n "$COPIES_LINE" ] && FORMS_LINE=""
+[ -n "$COPIES_LINE" ] && STATUS="${STATUS}
+${COPIES_LINE}"
 [ -n "$FORMS_LINE" ] && STATUS="${STATUS}
 ${FORMS_LINE}"
 [ -n "$OPTION_NOTE" ] && STATUS="${STATUS}

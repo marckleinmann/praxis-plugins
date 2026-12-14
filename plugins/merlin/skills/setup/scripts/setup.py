@@ -56,7 +56,8 @@ Modes (one per run):
                           goes into a manifest.yaml this run creates. Notes an open first setup too,
                           when it creates the HQ folder and the record says nothing yet
   --move-copies           move the copies of ~/.claude/settings.json that Merlin up to 1.7.18 kept in
-                          the business folder to ~/.merlin/backups, on this computer only
+                          the business folder to ~/.merlin/backups, on this computer only. The
+                          start-up hook runs it with --at-start, which leaves the count for it to say
   --first-setup-done      note in setup's record that the first setup is finished. Refuses while
                           folder access is not granted; nothing to do when no first setup is open
   --set-name NAME         write NAME into manifest.yaml, only where it still reads
@@ -189,6 +190,11 @@ SETTINGS = home('.claude', 'settings.json')
 # Copies of the settings file from before each change. They stay on this computer: the file can hold
 # keys, and the business folder is often a synced one.
 BACKUPS = home('.merlin', 'backups')
+# Three notes the start-up hook and --move-copies share: still to do, how many were moved and not yet
+# said, and a move that was still running when the chat started.
+COPIES_DUE = home('.merlin', 'copies-due')
+COPIES_MOVED = home('.merlin', 'copies-moved')
+COPIES_MOVING = home('.merlin', 'copies-moving')
 KNOWN_MARKETPLACES = home('.claude', 'plugins', 'known_marketplaces.json')
 INSTALLED_PLUGINS = home('.claude', 'plugins', 'installed_plugins.json')
 MARKETPLACE = 'praxis-plugins'
@@ -278,11 +284,16 @@ def load_record():
 
 def save_record(rec):
     os.makedirs(os.path.dirname(RECORD), exist_ok=True)
-    tmp = RECORD + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(rec, f, indent=2)
-        f.write('\n')
-    os.replace(tmp, RECORD)
+    tmp = '%s.%d.tmp' % (RECORD, os.getpid())   # its own: two chats can save at the same moment
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(rec, f, indent=2)
+            f.write('\n')
+        os.replace(tmp, RECORD)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
 
 
 def stamp():
@@ -2171,26 +2182,39 @@ def old_copies(data):
     return out
 
 
+def new_copy(name):
+    """(path, open file number) of a new file in BACKUPS, readable by this account only. A name that is taken
+    gets a number, also when two chats ask at the same moment."""
+    dst, n = os.path.join(BACKUPS, name), 1
+    while True:
+        try:
+            return dst, os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            n += 1
+            dst = os.path.join(BACKUPS, '%s-%d' % (name, n))
+
+
 def move_copies(data):
     """Move those copies into BACKUPS, on this computer only, and follow them in the record. A settings file
-    can hold keys, and the business folder is often a synced one. Returns the ones that would not move."""
+    can hold keys, and the business folder is often a synced one. Returns (how many this run moved, the ones that
+    would not move)."""
     moved, left = {}, []
     for src in old_copies(data):
-        dst = os.path.join(BACKUPS, os.path.basename(src))
-        n = 1
-        while os.path.exists(dst):
-            n += 1
-            dst = os.path.join(BACKUPS, '%s-%d' % (os.path.basename(src), n))
+        dst = None
         try:
             os.makedirs(BACKUPS, mode=0o700, exist_ok=True)
-            shutil.copyfile(src, dst)
-            os.chmod(dst, 0o600)
+            with open(src, 'rb') as f:
+                whole = f.read()
+            dst, fd = new_copy(os.path.basename(src))
+            with os.fdopen(fd, 'wb') as f:
+                f.write(whole)
             os.remove(src)
         except OSError:
-            if os.path.exists(src):
+            if dst and os.path.exists(src):
                 with contextlib.suppress(OSError):
                     os.remove(dst)
-            left.append(src)
+            if os.path.exists(src):   # else another chat moved it first
+                left.append(src)
             continue
         moved[src] = dst
     if moved:
@@ -2202,12 +2226,16 @@ def move_copies(data):
                 part['backup'] = moved[part['backup']]
                 hit = True
         if hit:
-            save_record(rec)
+            with contextlib.suppress(OSError):   # the copies are safe, and Remove manages without this
+                save_record(rec)
         for d in {os.path.dirname(src) for src in moved}:
             with contextlib.suppress(OSError):   # only when nothing else is in them
                 os.rmdir(d)
                 os.rmdir(os.path.split(d)[0])
-    return left
+    if not left:
+        with contextlib.suppress(OSError):
+            os.remove(COPIES_DUE)
+    return len(moved), left
 
 
 def back_up_settings():
@@ -2705,7 +2733,7 @@ def remove(data, yes, keys):
     whole = settings_whole()    # before anything is undone
     undone = True               # False when the settings file could not be put right: --remove runs again
     if older:
-        left = move_copies(data)
+        left = move_copies(data)[1]
         if left:
             say('Copies of your Claude settings file are still in %s: they could not be moved. Delete them yourself.'
                 % os.path.dirname(left[0]))
@@ -2817,6 +2845,13 @@ def remove(data, yes, keys):
             # Gone or empty when Remove began: a copy may be all that is left of the person's settings.
             say('Your Claude settings file was missing, empty or unreadable, so the copies setup kept of it stay in '
                 '~/.merlin/backups. Delete that folder when you do not need them.')
+    notes = [COPIES_DUE, COPIES_MOVED, COPIES_MOVING]
+    with contextlib.suppress(OSError):   # what a run left when it was stopped halfway
+        notes += [home('.merlin', n) for n in os.listdir(home('.merlin'))
+                  if n.startswith('.copies-moved.') or (n.startswith('setup-record.json.') and n.endswith('.tmp'))]
+    for note in notes:
+        with contextlib.suppress(OSError):
+            os.remove(note)
     try:
         os.rmdir(home('.merlin'))
     except OSError:
@@ -3167,6 +3202,7 @@ def main(argv):
     for m in ('check', 'skeleton-only', 'skeleton', 'grant', 'auto-update', 'codex-status', 'codex-block', 'explain-memory', 'remove', 'where',
               'task-lane', 'connect-present', 'first-setup-done', 'move-copies'):
         g.add_argument('--' + m, action='store_true')
+    ap.add_argument('--at-start', action='store_true', help='with --move-copies: leave the count for the start-up hook to say')
     g.add_argument('--set-name', metavar='NAME', help='write the business name into a manifest.yaml that still says My Business')
     g.add_argument('--key-store', metavar='NAME')
     g.add_argument('--key-check', metavar='NAME')
@@ -3221,10 +3257,14 @@ def main(argv):
     if a.first_setup_done:
         return first_setup_done(data)
     if a.move_copies:
-        n = len(old_copies(data))
-        left = move_copies(data)
-        say('Settings copies: %s.' % ('none in the business folder' if not n else '%d moved to ~/.merlin/backups, on '
-            'this computer only' % (n - len(left)) if not left else 'could not be moved out of %s' % os.path.dirname(left[0])))
+        n, left = move_copies(data)
+        if n and a.at_start:   # the start-up hook reads this, at this start or the next one, and says it
+            with contextlib.suppress(OSError), open(COPIES_MOVED, 'a', encoding='utf-8', newline='\n') as f:
+                f.write('%d\n' % n)
+        said = ['%d moved to ~/.merlin/backups, on this computer only' % n] if n else []
+        if left:
+            said.append('%d could not be moved out of %s' % (len(left), os.path.dirname(left[0])))
+        say('Settings copies: %s.' % (', '.join(said) or 'none in the business folder'))
         return 2 if left else 0
     if a.auto_update:
         return auto_update(data, a.yes)
