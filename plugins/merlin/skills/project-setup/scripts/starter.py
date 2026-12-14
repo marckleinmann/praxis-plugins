@@ -23,7 +23,9 @@ Only an open first setup (`"first_setup": true` in that JSON) gets its folders u
 else --yes makes nothing and prints `ask_first`, what to ask; --asked says the person said yes.
 
 Prints JSON: {"made": [...], "skipped": [{"name", "reason"}], "planned": [...]} and exits 0, or
-{"refused": "<reason>"} with exit 2, writing nothing. Standard library only.
+{"refused": "<reason>"} with exit 2, writing nothing. A folder that cannot be made, or cannot be added
+to the project list, is taken out again, and `problem` then says so: setup is not finished.
+Standard library only.
 
 Merlin setup runs it in its report step, for every install.
 """
@@ -48,16 +50,17 @@ def load_beside(filename, modname):
 
 
 NAMES = load_beside('starter_names.py', 'merlin_starter_names').NAMES
+adopt = load_beside('adopt.py', 'merlin_adopt')
 
 
 def emit(obj, code=0):
-    print(json.dumps(obj, indent=2))
+    print(json.dumps(obj, indent=2, ensure_ascii=False))
     sys.exit(code)
 
 
 def read_where(arg):
-    text = sys.stdin.read() if arg == '-' else (open(arg, encoding='utf-8').read() if os.path.isfile(arg) else arg)
     try:
+        text = adopt.stdin_text() if arg == '-' else (open(arg, encoding='utf-8').read() if os.path.isfile(arg) else arg)
         w = json.loads(text)
     except ValueError:
         emit({'refused': 'the --where JSON could not be read'}, 2)
@@ -126,19 +129,14 @@ def continuity(name, today, mk):
 
 
 def registered_names(manifest):
-    out = set()
+    """The names on the project list, read the way adopt.py reads them."""
     try:
-        with open(manifest, encoding='utf-8') as f:
-            for line in f:
-                s = line.strip()
-                if s.startswith('- name:'):
-                    out.add(s[len('- name:'):].strip().strip('"\''))
-    except OSError:
-        pass
-    return out
+        return {p['name'] for p in adopt.registered(adopt.read_lines(manifest), manifest)}
+    except (adopt.Refusal, OSError) as e:
+        emit({'refused': str(e)}, 2)
 
 
-def register(adopt, w, name):
+def register(w, name):
     """adopt.py's --register for one name. Returns None when it worked, else the reason."""
     out = io.StringIO()
     try:
@@ -161,6 +159,7 @@ def write_new(path, text):
 
 
 def main(argv):
+    adopt.utf8_out()
     ap = argparse.ArgumentParser(prog='starter')
     ap.add_argument('--where-json', required=True, metavar='JSON_OR_PATH')
     ap.add_argument('--yes', action='store_true')
@@ -180,7 +179,7 @@ def main(argv):
     mk = marketing_installed()
     regs = registered_names(manifest)
     today = datetime.date.today().isoformat()
-    planned, skipped, made = [], [], []
+    planned, skipped, made, failed = [], [], [], []
     for name in NAMES:
         folder = os.path.join(business, name)
         if os.path.lexists(folder):
@@ -196,13 +195,12 @@ def main(argv):
         emit({'ask_first': 'Nothing was made: this business was set up before, so its owner decides. Ask them one '
                            'question that names the folders in planned. Only on their yes, run this again with '
                            '--yes --asked.', 'planned': planned, 'skipped': skipped, 'made': []})
-    adopt = load_beside('adopt.py', 'merlin_adopt')
     for p in planned:
         name, folder = p['name'], p['folder']
         try:
             os.mkdir(folder)
         except OSError as e:
-            skipped.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
+            failed.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
             continue
         mine = [(os.rmdir, folder)]
         try:
@@ -212,19 +210,23 @@ def main(argv):
             for fn, text in (('brief.md', brief(name, today, mk)), ('CONTINUITY.md', continuity(name, today, mk))):
                 write_new(os.path.join(folder, fn), text)
                 mine.append((os.remove, os.path.join(folder, fn)))
+            why = register(w, name)
+            why = 'it could not be added to the project list: ' + why if why else None
         except OSError as e:
-            # Half a folder would read as one of the user's own. Take out only what this run put there.
+            why = 'the folder could not be made: %s' % (e.strerror or e)
+        if why:
+            # Half a folder, or one no list names, would read as one of the user's own and never be put
+            # right. Take out only what this run put there.
             for undo, path in reversed(mine):
                 with contextlib.suppress(OSError):
                     undo(path)
-            skipped.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
-            continue
-        why = register(adopt, w, name)
-        if why:
-            skipped.append({'name': name, 'reason': 'folder made, not added to the project list: ' + why})
+            failed.append({'name': name, 'reason': why})
             continue
         made.append({'name': name, 'folder': folder})
-    emit({'planned': [], 'skipped': skipped, 'made': made})
+    out = {'planned': [], 'skipped': skipped + failed, 'made': made}
+    if failed:
+        out = {'problem': 'Setup is not finished: %s.' % '; '.join('%s: %s' % (f['name'], f['reason'].rstrip('.')) for f in failed), **out}
+    emit(out)
 
 
 if __name__ == '__main__':

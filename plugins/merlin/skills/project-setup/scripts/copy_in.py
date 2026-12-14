@@ -525,6 +525,7 @@ def copy_in(w, business, name, src, s, stale):
 # ------------------------------------------------------------------ main
 
 def main(argv):
+    A.utf8_out()
     ap = argparse.ArgumentParser(prog='copy_in')
     ap.add_argument('--where-json', required=True, metavar='JSON_OR_PATH')
     ap.add_argument('--from', dest='source', required=True, metavar='FOLDER')

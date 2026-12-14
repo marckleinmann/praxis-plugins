@@ -603,7 +603,9 @@ instead. Run it in the Claude desktop app's
 Code tab, with the chat open on Chief of Staff (the `ChiefOfStaff` folder), or
 on the business folder itself when there is no `ChiefOfStaff` folder. A chat
 already open on the business folder may run it too. If the chat is open on any
-other project folder, ask the user to open Chief of Staff instead and stop.
+other project folder, ask the user to open Chief of Staff instead, or the business
+folder when there is no `ChiefOfStaff` folder in it, and stop. Look in the business
+folder before you say which.
 
 If the user names a folder outside the business folder, or drags one into the
 chat, go to **A folder from elsewhere** below first. Otherwise:

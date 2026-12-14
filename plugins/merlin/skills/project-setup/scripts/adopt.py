@@ -93,6 +93,23 @@ def emit(obj, code=0):
     return code
 
 
+def utf8_out():
+    """Print UTF-8 whatever the computer's own code page is: a Windows one garbles Café and José."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            try:
+                stream.reconfigure(encoding='utf-8')
+            except (ValueError, OSError):
+                pass
+
+
+def stdin_text():
+    """Standard input as UTF-8, which is what setup.sh --where prints on every computer. Python reads it
+    in the computer's own code page on Windows, so an accent in a path named a folder that is not there."""
+    buf = getattr(sys.stdin, 'buffer', None)
+    return buf.read().decode('utf-8-sig') if buf is not None else sys.stdin.read()
+
+
 def real(p):
     return os.path.realpath(p) if p else None
 
@@ -102,7 +119,10 @@ def real(p):
 def read_where(arg):
     """The setup.py --where JSON, from text, a file, or standard input."""
     if arg == '-':
-        text = sys.stdin.read()
+        try:
+            text = stdin_text()
+        except UnicodeDecodeError as e:
+            raise no_where('the --where-json input is not UTF-8: %s' % e)
     elif arg.lstrip().startswith('{'):
         text = arg
     elif os.path.isfile(arg):
@@ -219,6 +239,12 @@ def registered(lines, manifest):
             if s.startswith('- '):
                 s = s[2:].strip()
                 entries.append({'name': None, 'path': None})
+                if s.startswith('{'):   # one project on one line: - {name: Website, path: ../Website}
+                    for part in s.strip('{}').split(','):
+                        k, _, v = part.partition(':')
+                        if k.strip() in ('name', 'path') and v.strip():
+                            entries[-1][k.strip()] = unquote(v)
+                    continue
                 if ':' not in s:
                     entries[-1]['name'] = unquote(s)
                     continue
@@ -411,9 +437,12 @@ def register(w, layout, business, manifest, hq, name):
     if why in ('hq', 'merlin-data'):
         raise Refusal('%s holds Merlin\'s own files, not a project.' % name)
     i = projects_line(lines)
-    if i is None:
-        raise Refusal('Merlin\'s settings file (%s) has no list of projects. Run merlin:setup to repair it, '
-                      'then run this again. Nothing was written.' % manifest)
+    if i is None:   # the list is gone: start it again at the end of the file
+        nl = '\r\n' if lines and lines[0].endswith('\r\n') else '\n'
+        if lines and not lines[-1].endswith(('\n', '\r')):
+            lines[-1] += nl
+        lines.append('projects:' + nl)
+        i = len(lines) - 1
 
     nl = '\r\n' if lines[i].endswith('\r\n') else '\n'
     m = PROJECTS_RE.match(lines[i])
@@ -575,6 +604,7 @@ def set_label(w, manifest, name, label):
 # ------------------------------------------------------------------ main
 
 def main(argv):
+    utf8_out()
     ap = argparse.ArgumentParser(prog='adopt')
     ap.add_argument('--where-json', required=True, metavar='JSON_OR_PATH')
     g = ap.add_mutually_exclusive_group(required=True)

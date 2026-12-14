@@ -55,6 +55,8 @@ Modes (one per run):
   --skeleton [--name N]   same copy, used by the interactive setup; N, the business name,
                           goes into a manifest.yaml this run creates. Notes an open first setup too,
                           when it creates the HQ folder and the record says nothing yet
+  --move-copies           move the copies of ~/.claude/settings.json that Merlin up to 1.7.18 kept in
+                          the business folder to ~/.merlin/backups, on this computer only
   --first-setup-done      note in setup's record that the first setup is finished. Refuses while
                           folder access is not granted; nothing to do when no first setup is open
   --set-name NAME         write NAME into manifest.yaml, only where it still reads
@@ -108,6 +110,7 @@ start-up hook, only while the plugin option is set. The option wins when both ex
 """
 
 import argparse
+import contextlib
 import datetime
 import hashlib
 import json
@@ -183,6 +186,9 @@ RECORD = home('.merlin', 'setup-record.json')
 # The Merlin home's own folder: its secret, its list of business folders, its settings, its log.
 HOME_STATE = home('.merlin', 'home')
 SETTINGS = home('.claude', 'settings.json')
+# Copies of the settings file from before each change. They stay on this computer: the file can hold
+# keys, and the business folder is often a synced one.
+BACKUPS = home('.merlin', 'backups')
 KNOWN_MARKETPLACES = home('.claude', 'plugins', 'known_marketplaces.json')
 INSTALLED_PLUGINS = home('.claude', 'plugins', 'installed_plugins.json')
 MARKETPLACE = 'praxis-plugins'
@@ -322,7 +328,13 @@ def settings_has(data):
         return False
     perms = s.get('permissions') if isinstance(s, dict) else None
     dirs = perms.get('additionalDirectories') if isinstance(perms, dict) else None
-    return isinstance(dirs, list) and any(isinstance(x, str) and canon(x) == data for x in dirs)
+    return isinstance(dirs, list) and any(isinstance(x, str) and x.strip() and holds(canon(x), data) for x in dirs)
+
+
+def holds(top, d):
+    """True when folder D is TOP or sits inside it: a line for a folder opens everything in it."""
+    a, b = os.path.normcase(top), os.path.normcase(d)
+    return a == b or b.startswith(a.rstrip(os.sep) + os.sep)
 
 
 def access_folder(data):
@@ -359,10 +371,22 @@ def note_first_setup():
 
 
 def set_up_before(d):
-    """True when folder D holds notes about the user from an earlier setup. A folder Praxis prepared
-    holds notes too, but its owner has not set up Merlin yet."""
+    """True when folder D was in use before this setup: its project list names a project, or it holds
+    notes about the user. A folder Praxis prepared holds notes too, but its owner has not set up Merlin yet."""
     _rule, _business, _hq, clash = find_hq(d)
-    return any(holds_about_me(c) and not read_receipt(c) for c in (clash or [d]))
+    return any(project_count(c) or (holds_about_me(c) and not read_receipt(c)) for c in (clash or [d]))
+
+
+def project_count(d):
+    """How many projects the project list of folder D names."""
+    manifest = paths(d)['manifest']
+    if not manifest:
+        return 0
+    try:
+        with open(manifest, encoding='utf-8') as f:
+            return len(re.findall(r'^[ \t]*-[ \t]+(?:\{[ \t]*)?name:', f.read(), re.M))
+    except (OSError, ValueError):
+        return 0
 
 
 def first_setup_done(data):
@@ -854,11 +878,7 @@ def prepared_lines(d):
         notes += sum(1 for f in files if f.endswith('.md') and f != 'README.md')
     if notes:
         filled.append('%d company note%s' % (notes, '' if notes == 1 else 's'))
-    try:
-        with open(p['manifest'], encoding='utf-8') as f:
-            projects = len(re.findall(r'^\s+-\s+name:', f.read(), re.M))
-    except OSError:
-        projects = 0
+    projects = project_count(d)
     if projects:
         filled.append('%d project%s' % (projects, '' if projects == 1 else 's'))
     lines.append('Already filled in: %s' % ('; '.join(filled) if filled else 'nothing yet beyond the starter files'))
@@ -1310,9 +1330,16 @@ def change_to(root, target, option, yes, biz_name=None):
     if not yes:
         say('Preview only. Nothing was changed. Run again with --yes after the user says yes.')
         return 0
+    in_use = set_up_before(want)   # read before anything is written
     if not os.path.isdir(want):
         os.makedirs(want)
     write_pointer(root, want)
+    if in_use and first_setup_open():
+        # The first setup was of another folder. This one is in use, so its owner is asked, as on any
+        # later run, before Merlin adds a folder to it.
+        rec = load_record()
+        rec[FIRST_SETUP] = 'done'
+        save_record(rec)
     created, kept = copy_skeleton(root, want, biz_name)
     say('Done. This computer\'s note of your business folder (~/.merlin/instance.json) names %s. Starter files: %d '
         'created, %d already there and left as they were. It counts from now on, in this session too.'
@@ -2073,14 +2100,18 @@ def note_seeded_layout(p, key, t):
 def write_json_atomic(path, obj):
     """Write OBJ to PATH through a temp file. Returns None, or a sentence saying why it failed.
 
-    On Windows the replace fails while another program holds the file open."""
-    tmp = path + '.merlin-tmp'
+    A file that is a link stays one: the file it points to is written. Who may read the file stays as
+    it was. On Windows the replace fails while another program holds the file open."""
+    target = os.path.realpath(path)
+    tmp = target + '.merlin-tmp'
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(tmp, 'w', encoding='utf-8') as f:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as f:
             json.dump(obj, f, indent=2)
             f.write('\n')
-        os.replace(tmp, path)
+        if os.path.exists(target):
+            shutil.copymode(target, tmp)
+        os.replace(tmp, target)
     except OSError:
         try:
             os.remove(tmp)
@@ -2089,6 +2120,107 @@ def write_json_atomic(path, obj):
         return ('%s could not be written: another program may have it open. Close other Claude '
                 'windows and run setup again.' % tilde(path))
     return None
+
+
+def write_bytes_atomic(path, data):
+    """write_json_atomic for bytes that are already there, such as a saved copy. Returns None or why it failed."""
+    target = os.path.realpath(path)
+    tmp = target + '.merlin-tmp'
+    try:
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'wb') as f:
+            f.write(data)
+        if os.path.exists(target):
+            shutil.copymode(target, tmp)
+        os.replace(tmp, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        return ('%s could not be written: another program may have it open. Close other Claude '
+                'windows and run setup again.' % tilde(path))
+    return None
+
+
+def dangling_settings():
+    """A sentence when the settings file is a link to a file that is not there, else None."""
+    if os.path.islink(SETTINGS) and not os.path.exists(SETTINGS):
+        return ('~/.claude/settings.json is a link to %s, which is not there. Put that file back, or connect the '
+                'drive it is on, and run setup again.' % tilde(os.path.realpath(SETTINGS)))
+    return None
+
+
+def settings_whole():
+    """True when the settings file is there, holds something and reads as settings."""
+    try:
+        return os.path.getsize(SETTINGS) > 0 and isinstance(load_json(SETTINGS), dict)
+    except (OSError, ValueError):
+        return False
+
+
+def old_copies(data):
+    """Copies of the settings file that Merlin up to 1.7.18 kept inside the business folder, and inside any
+    folder the record says was the business folder before."""
+    s = load_record().get('settings')
+    s = s if isinstance(s, dict) else {}
+    out = []
+    for folder in [data, s.get('added')] + list(s.get('also') or []):
+        run_state = paths(folder)['run_state'] if folder and os.path.isdir(folder) else None
+        d = os.path.join(run_state, 'setup', 'backups') if run_state else None
+        if d and os.path.isdir(d):
+            out += [p for p in (os.path.join(d, n) for n in sorted(os.listdir(d)) if n.startswith('claude-settings.json.'))
+                    if p not in out]
+    return out
+
+
+def move_copies(data):
+    """Move those copies into BACKUPS, on this computer only, and follow them in the record. A settings file
+    can hold keys, and the business folder is often a synced one. Returns the ones that would not move."""
+    moved, left = {}, []
+    for src in old_copies(data):
+        dst = os.path.join(BACKUPS, os.path.basename(src))
+        n = 1
+        while os.path.exists(dst):
+            n += 1
+            dst = os.path.join(BACKUPS, '%s-%d' % (os.path.basename(src), n))
+        try:
+            os.makedirs(BACKUPS, mode=0o700, exist_ok=True)
+            shutil.copyfile(src, dst)
+            os.chmod(dst, 0o600)
+            os.remove(src)
+        except OSError:
+            if os.path.exists(src):
+                with contextlib.suppress(OSError):
+                    os.remove(dst)
+            left.append(src)
+            continue
+        moved[src] = dst
+    if moved:
+        rec = load_record()
+        hit = False
+        for key in ('settings', 'auto_update'):
+            part = rec.get(key)
+            if isinstance(part, dict) and part.get('backup') in moved:
+                part['backup'] = moved[part['backup']]
+                hit = True
+        if hit:
+            save_record(rec)
+        for d in {os.path.dirname(src) for src in moved}:
+            with contextlib.suppress(OSError):   # only when nothing else is in them
+                os.rmdir(d)
+                os.rmdir(os.path.split(d)[0])
+    return left
+
+
+def back_up_settings():
+    """Copy the settings file into BACKUPS, readable by this account only. Returns the copy's path."""
+    os.makedirs(BACKUPS, mode=0o700, exist_ok=True)
+    backup = os.path.join(BACKUPS, 'claude-settings.json.%s' % stamp())
+    n = 1
+    while os.path.exists(backup):
+        n += 1
+        backup = os.path.join(BACKUPS, 'claude-settings.json.%s-%d' % (stamp(), n))
+    shutil.copyfile(SETTINGS, backup)
+    os.chmod(backup, 0o600)
+    return backup
 
 
 def read_json_file(path):
@@ -2210,17 +2342,23 @@ def auto_update(data, yes):
         return 0
     run_state = paths(data)['run_state']
     if not writable_dir(data) or run_state is None:
-        say('Automatic updates: %s, so no backup can be kept. Nothing was written.' % (
+        say('Automatic updates: %s. Nothing was written.' % (
             'read-only. The business folder cannot be written' if not writable_dir(data)
             else 'the business folder holds more than one HQ folder, so Merlin cannot tell where its files go'))
+        return 2
+    gone = dangling_settings()
+    if gone:
+        say('Automatic updates: %s Nothing was written.' % gone)
         return 2
     exists = os.path.exists(SETTINGS)
     backup = None
     if exists:
-        backups = os.path.join(run_state, 'setup', 'backups')
-        os.makedirs(backups, exist_ok=True)
-        backup = os.path.join(backups, 'claude-settings.json.%s' % stamp())
-        shutil.copy2(SETTINGS, backup)
+        try:
+            backup = back_up_settings()
+        except OSError as e:
+            say('Automatic updates: a copy of your settings file could not be saved first (%s). Nothing was written.'
+                % (e.strerror or e))
+            return 2
     settings = st['settings']
     created_extra = settings.get('extraKnownMarketplaces') is None
     extra = settings.setdefault('extraKnownMarketplaces', {})
@@ -2245,12 +2383,15 @@ def auto_update(data, yes):
 
 
 def auto_update_undo(rec):
-    """Undo --auto-update one key at a time, from its record. Runs after the folder-access undo."""
+    """Undo --auto-update one key at a time, from its record. Runs after the folder-access undo. Returns
+    False when a file could not be read or written, so --remove can be run again."""
+    ok = True
     a = rec.get('auto_update') or {}
     settings, sp = read_json_file(SETTINGS)
     if sp in ('invalid', 'not an object'):
         say('Automatic updates: ~/.claude/settings.json is not valid JSON now, so setup did not edit it. '
             'Remove "autoUpdate" from the %s entry by hand.' % MARKETPLACE)
+        ok = False
     elif settings is not None:
         extra = settings.get('extraKnownMarketplaces')
         entry = extra.get(MARKETPLACE) if isinstance(extra, dict) else None
@@ -2269,6 +2410,7 @@ def auto_update_undo(rec):
             else:
                 err = write_json_atomic(SETTINGS, settings)
                 if err:
+                    ok = False
                     say('Automatic updates: %s' % err)
     # Claude Code copied the setting into its own list at a session start, and removing the
     # settings key does not take it back out (probe 2026-11-20). Put that one key back too.
@@ -2282,8 +2424,11 @@ def auto_update_undo(rec):
             k_entry.pop('autoUpdate', None)
         err = write_json_atomic(KNOWN_MARKETPLACES, known)
         if err:
+            ok = False
             say('Automatic updates: %s' % err)
-    say('Automatic updates: turned back off for Merlin, as they were before setup.')
+    if ok:
+        say('Automatic updates: turned back off for Merlin, as they were before setup.')
+    return ok
 
 
 # ------------------------------------------------------------------ settings grant
@@ -2297,8 +2442,13 @@ SETTINGS_BUSY = 'Another program may have it open. Close other Claude windows an
 def grant(data, yes):
     folder = access_folder(data)
     if settings_has(folder):
-        say('Folder access: already granted. ~/.claude/settings.json lists %s. Nothing to change.' % folder)
+        say('Folder access: already granted. ~/.claude/settings.json lists %s, or a folder it is in. Nothing to '
+            'change.' % folder)
         return 0
+    gone = dangling_settings()
+    if gone:
+        say('Folder access: %s Nothing was written.' % gone)
+        return 2
     exists = os.path.exists(SETTINGS)
     if exists:
         try:
@@ -2336,20 +2486,17 @@ def grant(data, yes):
         return 0
     run_state = paths(data)['run_state']
     if not writable_dir(data) or run_state is None:
-        say('Folder access: %s, so no backup can be kept. Nothing was written.' % (
+        say('Folder access: %s. Nothing was written.' % (
             'read-only. The business folder cannot be written' if not writable_dir(data)
             else 'the business folder holds more than one HQ folder, so Merlin cannot tell where its files go'))
         return 2
-    backups = os.path.join(run_state, 'setup', 'backups')
     backup = None
     if exists:
-        backup = os.path.join(backups, 'claude-settings.json.%s' % stamp())
         try:
-            os.makedirs(backups, exist_ok=True)
-            shutil.copy2(SETTINGS, backup)
-        except OSError:
-            say('Folder access: read-only. The business folder cannot be written, so no backup can be kept. Nothing '
-                'was written.')
+            backup = back_up_settings()
+        except OSError as e:
+            say('Folder access: a copy of your settings file could not be saved first (%s). Nothing was written.'
+                % (e.strerror or e))
             return 2
     created_perms = perms is None
     if created_perms:
@@ -2534,6 +2681,13 @@ def remove(data, yes, keys):
         plan.append('delete the note of the last Merlin version this computer used (~/.merlin/last-version)')
     if os.path.exists(RECORD):
         plan.append('delete setup\'s own record, ~/.merlin/setup-record.json')
+    older = old_copies(data)
+    if older:
+        plan.append('take the copies of your Claude settings file that an older Merlin kept out of your business '
+                    'folder (%s)' % os.path.dirname(older[0]))
+    if os.path.isdir(BACKUPS) or older:
+        plan.append('delete the copies of your Claude settings file that setup kept on this computer, '
+                    '~/.merlin/backups, once the file itself is put right')
     if os.path.isdir(HOME_STATE):
         plan.append('stop the Merlin home server on this computer if it is running, and delete the Merlin home\'s own '
                     'folder, ~/.merlin/home (its two settings, its list of business folders and its log)')
@@ -2542,29 +2696,54 @@ def remove(data, yes, keys):
         say('Nothing to remove.')
     for i, p in enumerate(plan, 1):
         say('  %d. %s' % (i, p))
-    say('Your business folder and every file in it stay exactly as they are%s.' % (' (%s)' % data if data else ''))
+    say('Your business folder and every file%s in it stay exactly as they are%s.'
+        % (' of yours' if older else '', ' (%s)' % data if data else ''))
     if not yes:
         say('Preview only. Nothing was changed. Run again with --yes after the user says yes.')
         return 0
 
+    whole = settings_whole()    # before anything is undone
+    undone = True               # False when the settings file could not be put right: --remove runs again
+    if older:
+        left = move_copies(data)
+        if left:
+            say('Copies of your Claude settings file are still in %s: they could not be moved. Delete them yourself.'
+                % os.path.dirname(left[0]))
+        rec = load_record()
+        s = rec.get('settings')
+    gone = dangling_settings()
+    if gone and (s or rec.get('auto_update')):
+        undone = False
+        say('Claude settings: %s' % gone.replace('run setup again', 'remove Merlin again'))
     if s and os.path.exists(SETTINGS):
         # With lines for two folders there is no one copy to go back to: they come out one by one.
-        same = len(added) == 1 and sha256_file(SETTINGS) == s.get('written_sha256')
+        try:
+            same = len(added) == 1 and sha256_file(SETTINGS) == s.get('written_sha256')
+        except OSError:
+            same = False
         # A backup means the file was there before the line went in, so it goes back to that copy.
         if same and s.get('created_file') and not s.get('backup'):
             os.remove(SETTINGS)
             say('Folder access: removed. Setup had created ~/.claude/settings.json and nothing else changed it since, so it was deleted.')
         elif same and s.get('backup') and os.path.exists(s['backup']):
-            shutil.copyfile(s['backup'], SETTINGS)
-            say('Folder access: removed. ~/.claude/settings.json is back to the copy saved before setup changed it.')
+            with open(s['backup'], 'rb') as f:
+                err = write_bytes_atomic(SETTINGS, f.read())
+            if err:
+                undone = False
+                say('Folder access: %s The line for %s is still there.' % (err, ' and '.join(added)))
+            else:
+                say('Folder access: removed. ~/.claude/settings.json is back to the copy saved before setup changed it.')
         else:
             try:
                 settings = load_json(SETTINGS)
-            except ValueError:
-                say('Folder access: ~/.claude/settings.json is not valid JSON now, so setup did not edit it. Remove the line for %s by hand.' % ' and '.join(added))
+                perms = settings.get('permissions') or {} if isinstance(settings, dict) else None
+                if not isinstance(perms, dict) or not isinstance(perms.get('additionalDirectories') or [], list):
+                    raise ValueError('not in the expected shape')
+            except (OSError, ValueError):
+                undone = False
+                say('Folder access: ~/.claude/settings.json cannot be read as settings now, so setup did not edit it. Remove the line for %s by hand.' % ' and '.join(added))
                 settings = None
             if settings is not None:
-                perms = settings.get('permissions') or {}
                 dirs = perms.get('additionalDirectories') or []
                 keep = [x for x in dirs if not (isinstance(x, str) and canon(x) in added)]
                 if keep or not s.get('created_additional'):
@@ -2573,17 +2752,18 @@ def remove(data, yes, keys):
                     perms.pop('additionalDirectories', None)
                 if 'permissions' in settings and not perms and s.get('created_permissions'):
                     settings.pop('permissions')
+                err = None
                 if not settings and s.get('created_file'):
                     os.remove(SETTINGS)
                 else:
-                    tmp = SETTINGS + '.merlin-tmp'
-                    with open(tmp, 'w', encoding='utf-8') as f:
-                        json.dump(settings, f, indent=2)
-                        f.write('\n')
-                    os.replace(tmp, SETTINGS)
-                say('Folder access: removed the line for %s. The rest of ~/.claude/settings.json was kept; it had changed since setup.' % ' and '.join(added))
-    if rec.get('auto_update'):
-        auto_update_undo(rec)
+                    err = write_json_atomic(SETTINGS, settings)
+                if err:
+                    undone = False
+                    say('Folder access: %s The line for %s is still there.' % (err, ' and '.join(added)))
+                else:
+                    say('Folder access: removed the line for %s. The rest of ~/.claude/settings.json was kept; it had changed since setup.' % ' and '.join(added))
+    if not gone and rec.get('auto_update') and not auto_update_undo(rec):
+        undone = False
     if has_block:
         with open(CODEX_AGENTS, encoding='utf-8') as f:
             text = f.read()
@@ -2616,6 +2796,13 @@ def remove(data, yes, keys):
         shutil.rmtree(HOME_STATE, ignore_errors=True)
         say('Merlin home: ~/.merlin/home %s.' % ('could not be deleted completely' if os.path.exists(HOME_STATE)
                                                  else 'was deleted'))
+    if not undone:
+        # The record says what is left to undo, and the copies are the way back: neither goes yet.
+        say('Remove is not finished: your Claude settings file still has to be put right, as said above. Merlin\'s '
+            'record of what it changed%s stay%s in ~/.merlin. Once that is done, say: remove Merlin. Do not remove '
+            'the plugin before that.' % ((' and the copies of your settings file', '') if os.path.isdir(BACKUPS)
+                                         else ('', 's')))
+        return 1
     if os.path.exists(POINTER):
         os.remove(POINTER)
         say('Deleted %s.' % POINTER_WORDS)
@@ -2623,6 +2810,13 @@ def remove(data, yes, keys):
         os.remove(LAST_VERSION)
     if os.path.exists(RECORD):
         os.remove(RECORD)
+    if os.path.isdir(BACKUPS):
+        if whole:
+            shutil.rmtree(BACKUPS, ignore_errors=True)
+        else:
+            # Gone or empty when Remove began: a copy may be all that is left of the person's settings.
+            say('Your Claude settings file was missing, empty or unreadable, so the copies setup kept of it stay in '
+                '~/.merlin/backups. Delete that folder when you do not need them.')
     try:
         os.rmdir(home('.merlin'))
     except OSError:
@@ -2971,7 +3165,7 @@ def main(argv):
     g.add_argument('--suggest', metavar='NAME', nargs='?', const='')
     g.add_argument('--inspect', metavar='DIR')
     for m in ('check', 'skeleton-only', 'skeleton', 'grant', 'auto-update', 'codex-status', 'codex-block', 'explain-memory', 'remove', 'where',
-              'task-lane', 'connect-present', 'first-setup-done'):
+              'task-lane', 'connect-present', 'first-setup-done', 'move-copies'):
         g.add_argument('--' + m, action='store_true')
     g.add_argument('--set-name', metavar='NAME', help='write the business name into a manifest.yaml that still says My Business')
     g.add_argument('--key-store', metavar='NAME')
@@ -3026,6 +3220,12 @@ def main(argv):
         return grant(data, a.yes)
     if a.first_setup_done:
         return first_setup_done(data)
+    if a.move_copies:
+        n = len(old_copies(data))
+        left = move_copies(data)
+        say('Settings copies: %s.' % ('none in the business folder' if not n else '%d moved to ~/.merlin/backups, on '
+            'this computer only' % (n - len(left)) if not left else 'could not be moved out of %s' % os.path.dirname(left[0])))
+        return 2 if left else 0
     if a.auto_update:
         return auto_update(data, a.yes)
     if a.codex_block:

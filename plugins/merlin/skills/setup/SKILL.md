@@ -228,7 +228,7 @@ are three separate one-time steps, each in its own chat. This setup never offers
    it can't work, so setup can't finish without it. It adds this one line to your Claude
    Code settings. Okay to add it?"
    - **On a yes,** run `bash <setup> --grant --yes --data "${user_config.data_dir}"`. It
-     keeps a copy of the old settings file in `<run-state>/setup/backups/` first. When it
+     keeps a copy of the old settings file in `~/.merlin/backups/` first, on this computer only. When it
      says the line was added, go straight on to automatic updates.
    - **On a no,** say: "Setup is not finished. Your folder and notes are saved, and your
      Claude Code settings were not changed. When you're ready, say: set up Merlin. It picks
@@ -241,6 +241,9 @@ are three separate one-time steps, each in its own chat. This setup never offers
        setup again."
      - It says the business folder cannot be written, or holds more than one HQ folder:
        the words it printed, then "Fix that, then say: set up Merlin."
+     - It says anything else, such as that a copy could not be saved first, or that the file
+       is a link to one that is not there: the words it printed, then "Fix that, then say: set
+       up Merlin."
 
    **The stop.** Setup ends here for now, in this reply. Make no starter folders, run no
    connect step, ask nothing about automatic updates, and go to no later step. End the
@@ -285,6 +288,10 @@ are three separate one-time steps, each in its own chat. This setup never offers
     this session's skill list (a plugin loaded for one session only is not in the
     record the script reads). Otherwise it is not there.
 
+    Run `bash <setup> --move-copies --data "${user_config.data_dir}"` too. It moves copies of the
+    person's Claude settings file that an older Merlin kept in the business folder to this
+    computer only. Say one line about it only when it moved some or could not.
+
     **First setup or health check.** This run is a first setup only when this `--check`
     prints `First setup: not finished`. Any other run is a health check, also on a new
     computer whose business folder was set up before: its person is asked about the
@@ -317,10 +324,13 @@ are three separate one-time steps, each in its own chat. This setup never offers
 
     It never touches a folder of that name that is already there. Read its JSON: name each
     folder in `made`, and say in plain words why any in `skipped` was left as it was, but
-    say nothing of one skipped as `registered`, which is already a project. On `refused`,
-    say its reason in one line and go on.
+    say nothing of one skipped as `registered`, which is already a project. One skipped as
+    `exists` is there but not on the project list: say that "adopt my existing projects"
+    adds it. On `refused` or `problem`, say its reason in one line and stop, as step 6's
+    "The stop" says: run no `--first-setup-done` and go to no branch below. Setup picks up
+    here once that is put right.
 
-    Then, on a first setup only, run
+    Then, on a first setup only, and never after `refused` or `problem`, run
     `bash <setup> --first-setup-done --data "${user_config.data_dir}"`. Run it before the
     branch below, because nothing after the connect step runs. Say nothing about it, and go
     straight on. If it says folder access is missing, go back to step 6's folder access
@@ -412,6 +422,9 @@ When the user says "use a different business folder" or "change my business fold
    question for the new folder, with the same words on a no or when the line cannot be
    added. The old folder's line stays in the settings. If the new folder has no notes
    about the user yet, offer step 4 above.
+5. Then go on to step 10 for the new folder, in the same reply when nothing waits on an
+   answer. The starter folders come there, by that step's own rule for who is asked first,
+   and so does the person's next line. Do not end at the checklist.
 
 ## Move Merlin's files into the HQ folder
 
@@ -459,6 +472,8 @@ When the user asks to remove or uninstall Merlin:
    home's own folder `~/.merlin/home` (it stops the home server first). Add `--keys NAME,NAME` only if the user wants
    stored keys deleted too.
 2. Ask: "Okay to remove these?" On a yes, run the same command with `--yes`.
+   If it says "Remove is not finished", say what it printed about the settings file and stop:
+   the plugin stays until the user has put that right and said "remove Merlin" again.
 3. Tell the user their business folder and every file in it are untouched, and
    that they should remove the Merlin plugin straight away: in the Claude app, on the
    Plugins screen; in a terminal, `claude plugin uninstall merlin@praxis-plugins`. If
