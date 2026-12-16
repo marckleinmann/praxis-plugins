@@ -129,16 +129,16 @@
       }
     },
     "praxis-connect": {
-      "version": "1.3.9",
-      "hash": "61368672dfcff26918d3df91a32554d4210cfc10c486a51af4f890aabfa85edf",
+      "version": "1.3.10",
+      "hash": "a266aac423ea7554d7927c1458ae3a2d6da20c9a19d33ecfb1b5dcf0517b5bf3",
       "skills": [
         "connect"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "70c3a30f6b5914cdc3461795cca30ac16d226c1a8334ed0b146822b761fd13b4",
-        ".codex-plugin/plugin.json": "2d5ce2829ce92fbec3d4dae4d55296cfda20083e69001fa1d1512811ed0aef50",
+        ".claude-plugin/plugin.json": "b6828372024380d5d3d5f320fa181a85cea5e41a2b5f4d484d7ad6e3aefe5311",
+        ".codex-plugin/plugin.json": "e66c3802b9a32ea5292c9ef78ed47fcad52aa4c4bbb75c47dee60bf8cede0fa4",
         "scripts/praxis-connect.mjs": "1a4689e1459f9a3ec1d13613ab78fbc661680c564689080ea65cdb44417d4c62",
-        "skills/connect/SKILL.md": "5f76f7d69cb38e768c04753301c6f7609a7837976d92fc7d9722a1c52fa77cc2"
+        "skills/connect/SKILL.md": "44e60dd5c05dc5b8dc750ba355faf6e0dfac35e887943823089bc6e07e35b5b4"
       }
     }
   }
