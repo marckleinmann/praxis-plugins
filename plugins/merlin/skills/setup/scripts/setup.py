@@ -10,6 +10,8 @@ Modes (one per run):
   --check                 report only; writes nothing anywhere
                           (its second line is "praxis-connect: installed" or "not installed"; its
                           third is "First setup: not finished", only while a first setup is open)
+  --claude-command        print how to run Claude's own command on this computer: `claude`, the full
+                          address of a copy that is not on the PATH, or "not found"; writes nothing
   --connect-present       print only that line: whether Praxis connect is installed, read from
                           ~/.claude/plugins/installed_plugins.json; writes nothing
   --suggest [NAME]        print the folders to offer, in order. First the open folder (the
@@ -113,6 +115,7 @@ start-up hook, only while the plugin option is set. The option wins when both ex
 import argparse
 import contextlib
 import datetime
+import glob
 import hashlib
 import json
 import os
@@ -2353,6 +2356,30 @@ def connect_line():
     return 'praxis-connect: %s' % ('installed' if connect_present() else 'not installed')
 
 
+def claude_command(win=None):
+    """How to run Claude's own command here: 'claude' when the PATH has it, the full address of a copy
+    the PATH lacks, or None. On Windows with only the desktop app, the one copy is inside the app,
+    at %LOCALAPPDATA%\\Claude-Data\\<id>\\claude-code\\<version>\\<build>\\claude.exe; the newest
+    version counts. The same places in the same order as praxis-connect.mjs findClaude, which is
+    not on a computer that needs this."""
+    win = os.name == 'nt' if win is None else win
+    if shutil.which('claude'):
+        return 'claude'
+    spots = [home('.local', 'bin', 'claude.exe')] if win else [home('.local', 'bin', 'claude'), home('.claude', 'local', 'claude')]
+    for spot in spots:
+        if os.path.isfile(spot):
+            return spot.replace('\\', '/') if win else spot
+    if not win:
+        return None
+    data = os.path.join(os.environ.get('LOCALAPPDATA') or home('AppData', 'Local'), 'Claude-Data')
+    found = []
+    for exe in glob.glob(os.path.join(glob.escape(data), '*', 'claude-code', '*', '*', 'claude.exe')):
+        version = exe.replace('\\', '/').split('/')[-3]
+        if re.fullmatch(r'\d+(\.\d+)*', version) and os.path.isfile(exe):
+            found.append(([int(n) for n in version.split('.')], exe))
+    return max(found)[1].replace('\\', '/') if found else None
+
+
 def auto_update(data, yes):
     st = auto_update_status()
     if st['state'] == 'problem':
@@ -3208,7 +3235,7 @@ def main(argv):
     g.add_argument('--suggest', metavar='NAME', nargs='?', const='')
     g.add_argument('--inspect', metavar='DIR')
     for m in ('check', 'skeleton-only', 'skeleton', 'grant', 'auto-update', 'codex-status', 'codex-block', 'explain-memory', 'remove', 'where',
-              'task-lane', 'connect-present', 'first-setup-done', 'move-copies'):
+              'task-lane', 'connect-present', 'claude-command', 'first-setup-done', 'move-copies'):
         g.add_argument('--' + m, action='store_true')
     ap.add_argument('--at-start', action='store_true', help='with --move-copies: leave the count for the start-up hook to say')
     g.add_argument('--set-name', metavar='NAME', help='write the business name into a manifest.yaml that still says My Business')
@@ -3220,6 +3247,9 @@ def main(argv):
 
     if a.explain_memory:
         say(MEMORY_NOTE)
+        return 0
+    if a.claude_command:
+        say("Claude's command: %s" % (claude_command() or 'not found'))
         return 0
     if a.connect_present:
         say(connect_line())

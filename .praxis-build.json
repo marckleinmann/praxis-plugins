@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.22",
-      "hash": "db1d4eff8aa76ef27beb138ec64d9d6293fbae409e4e11cf8972c40873bd8922",
+      "version": "1.7.23",
+      "hash": "a54f4bde7cd213932ed537498e26189fb5becdd1c2673931ac4afee257118cfb",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,8 +30,8 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "1be40b047c291e27c5d72fc88e4c96f6e071a04e490e1555a65a95bd4de31e30",
-        ".codex-plugin/plugin.json": "79960bd800919fe99ed67c6dafebba4fe13a764941398eda6f7b43f3267aa829",
+        ".claude-plugin/plugin.json": "693b221d23a4a00dd6f25c05d8a8deab0617ef537712e4c1b65d39480854c663",
+        ".codex-plugin/plugin.json": "25edef08e7e6005e90cd36617c9e289a785f93a28483c08652d116450047b5ef",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
         "hooks/clear_leftovers.py": "5ddc3f54c38c8b07764570b98a0961ff4915f9769d6f1aa4b2d2f63a1fead411",
@@ -39,7 +39,7 @@
         "hooks/home_context.py": "53b4bde5a84217fc75e80afc1a8adf00d2c6d438041933f200efeab50e24fcdb",
         "hooks/home_prompt.py": "1c8672b170e2653b6edb3fd21dd65bbe32f135c7df27d08569f6960efe94b0e8",
         "hooks/hooks.json": "929dd81495dd5d5b792fcfd23036c1a8b2a9887c3214403c3efd94f1f6be7303",
-        "hooks/session-start.sh": "5a370b85462c09b3665e57f0d7867491279d8ef4e1beeded6ada64ddbeba670f",
+        "hooks/session-start.sh": "f59fbc515be551b3b4d63e64bd74513db6388166b2d50b2e8c19a6f79a49d459",
         "lib/engine/triage-tasks/claim_id.py": "c7fc9ffc753eeaf39f6de3c96b0b37d8ca6c7972cc0f77236183886a2a22a18b",
         "lib/engine/triage-tasks/tasklists.py": "b09ce9c71979ed5d23c4229b352bd2ccad77b17f68c0e86271efb50c2ee087b9",
         "lib/engine/triage-tasks/triage.py": "4fba829b12d1059e8c12a498b722377ee1caa64a1d9c355094fc2ecd68d13191",
@@ -120,10 +120,11 @@
         "skills/save-and-close/SKILL.md": "6e727959e6f7fae9fa11ecc189269e9836c8a4760ddb946251902ec7f060af3b",
         "skills/save-and-close/continuation.md": "d59e073428354a2d7c99e337e48871eb48450c9c31faae3762402f61fd051b90",
         "skills/setup/SKILL.md": "6600d5598eb6364989494c378c505e4f03faf1c31f42bdb4a9d4ed25bf50e4bc",
+        "skills/setup/missing-connect.md": "9e662cca51048eaf4656f9aebc2f3777b6db8c0890b26d1a9953772c064a3cbb",
         "skills/setup/scripts/forms.py": "5d7cd568a3836d4574faa5b6601cf4f3065bee8b6f47dcd3244cb4fedbf61cbd",
         "skills/setup/scripts/known-hashes.json": "bfc29a3521aba599bf1aa2b715a9ea4b7b4981eddd5a460c1b1972184b68fd8f",
         "skills/setup/scripts/node_pkg.sh": "3ab1c2a6cfb1f62062bf120049b1a7036e2f884c54111cb5d115533ba9e3cd2e",
-        "skills/setup/scripts/setup.py": "1cb1f5afe0e94e16f543774008ee7c7eaa97466c1748ba5cdae82187c6403e7b",
+        "skills/setup/scripts/setup.py": "6d4427908a0c279e539969328017c8860c8be218251e7c45bba3c38b550c9358",
         "skills/setup/scripts/setup.sh": "d5536d573aed6f1ced6ef9705388be70cc3a1bd4e7844003c2014ca2e39ef866",
         "skills/task-management/SKILL.md": "092fa6593084bc8e8f4a896db398fb2305baf2011fe21633e2d41ce3b4f0f4a4",
         "skills/task-management/per-folder.md": "d737cd17657b2ec16c1d806c29b403a113f654e17fefbb7376d38b4bca586ef9",

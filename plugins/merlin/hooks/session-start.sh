@@ -488,6 +488,13 @@ ${UPDATE_LINE}"
 ${COPIES_LINE}"
 [ -n "$FORMS_LINE" ] && STATUS="${STATUS}
 ${FORMS_LINE}"
+# The connect line: Praxis connect answers "install my Praxis tools" and "update Merlin". On a computer
+# without it nothing would, so this names the steps that do. The record is Claude Code's own list
+# of installed plugins, read as setup.py connect_present() reads it. Not on a read-only start.
+if [ "$STATE" != "readonly" ] && ! tr -d '[:space:]' 2>/dev/null < "$HOME/.claude/plugins/installed_plugins.json" | grep -q '"praxis-connect@[^"]*":\[[^]]'; then
+  STATUS="${STATUS}
+Praxis connect is not installed. Asked to update Merlin, get Praxis tools or connect this computer: follow ${ROOT}/skills/setup/missing-connect.md. Else never mention it."
+fi
 [ -n "$OPTION_NOTE" ] && STATUS="${STATUS}
 ${OPTION_NOTE}"
 
