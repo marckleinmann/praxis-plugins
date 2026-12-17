@@ -160,7 +160,8 @@ and edit, built from the user's own email template, and left as a draft. The use
       folder, the newest version under `~/.claude/plugins/cache/praxis-plugins-local/praxis/`
       (the folder `praxis:send-email` runs from). Do not run Step 7 before this: the preview
       refuses a draft whose `.html` that script wrote. If it did already, delete the draft's
-      `.html` and `.txt` (this task's own build output) and start the preview again.
+      `.html` and `.txt` (this task's own build output) and start the preview again. If the
+      computer says one of them is open, wait a few seconds and try once more.
 
       ```bash
       node "<praxis-plugin-root>/skills/send-email/renderer/preview-server.mjs" "<draft file>" --port 5604 --idle-min 60
@@ -193,7 +194,8 @@ and edit, built from the user's own email template, and left as a draft. The use
       The preview is already open, so its Step 4 skips starting a second one. Do not offer a
       Gmail draft or copy-and-paste text, and do not run Step 9 below: that skill owns the
       send. Only when the user asks in this chat for a Gmail draft or for text to paste, run
-      Step 7 (delete the draft's `.html` and `.txt` first if the preview left them) and use
+      Step 7 (delete the draft's `.html` and `.txt` first if the preview left them; if Windows
+      refuses, wait a few seconds and try again) and use
       the matching option at the end of this step.
 
    In the Praxis install only: if the preview server cannot start at all, fall back to the

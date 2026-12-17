@@ -67,6 +67,8 @@ import json
 import os
 import re
 import sys
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -364,7 +366,7 @@ def write_record(path, rec):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(rec, fh, indent=2, ensure_ascii=False)
         fh.write("\n")
-    os.replace(tmp, path)
+    safe_files.replace_file(tmp, path)
 
 
 def cmd_add(folder, opts, now=None):

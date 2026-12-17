@@ -287,7 +287,8 @@ missed. This step uses it for that and nothing else.
 5. **Delete the scratch summary and candidates file** when the run ends. The summary's text
    is never saved, quoted or written anywhere: not in the list, a report, a task or a chat
    message. `summary_check.py leak <scratch summary> <files...>` checks that, before you
-   delete the scratch copy.
+   delete the scratch copy. If the computer says another program has it open, wait a few
+   seconds and try again. Still refused: empty it, so the summary's text is gone.
 
 ---
 

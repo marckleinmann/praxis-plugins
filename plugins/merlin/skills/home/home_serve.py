@@ -465,16 +465,20 @@ def home_address(port, fid):
 
 # ---------------------------------------------------------------- small files
 
-def replace_retry(src, dst, tries=10, wait=0.1):
-    """os.replace, tried again while Windows says another program has the file open."""
-    for n in range(tries):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if os.name != "nt" or n == tries - 1:
-                raise
-            time.sleep(wait)
+def safe_files():
+    """lib/safe_files.py: saving and deleting while a sync program holds a file. Loaded when a file is written, not at
+    the top: the start-up hook loads this file and has 5 seconds."""
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "lib")
+    if lib not in sys.path:
+        sys.path.insert(1, lib)
+    import safe_files as module
+    return module
+
+
+def replace_retry(src, dst):
+    """Put src in place of dst, tried again while Windows says another program has one of them open, then
+    written in place."""
+    safe_files().replace_file(src, dst)
 
 
 def write_whole(path, data):
@@ -486,10 +490,7 @@ def write_whole(path, data):
             fh.write(data)
         replace_retry(tmp, path)
     except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        safe_files().remove_quietly(tmp)
         raise
 
 
@@ -519,7 +520,7 @@ class FileLock:
                     raise
                 try:
                     if time.time() - os.path.getmtime(self.path) > 10:
-                        os.remove(self.path)
+                        os.remove(self.path)  # safe: on this computer only, outside the business folder: no sync program holds it
                         continue
                 except OSError:
                     pass
@@ -529,7 +530,7 @@ class FileLock:
     def __exit__(self, *exc):
         if self.held:
             try:
-                os.remove(self.path)
+                os.remove(self.path)  # safe: on this computer only, outside the business folder: no sync program holds it
             except OSError:
                 pass
         return False
@@ -2249,7 +2250,7 @@ def home_log(step, out, port, **more):
         path = os.path.join(sdir, "home.log")
         try:
             if os.path.getsize(path) > LOG_MAX:
-                os.replace(path, path + ".1")
+                os.replace(path, path + ".1")  # safe: on this computer only, outside the business folder: no sync program holds it
         except OSError:
             pass
         fields = [("pid", os.getpid()), ("v", plugin_version()),
@@ -2272,7 +2273,7 @@ def remove_state_if_mine(path):
     data = read_json(path)
     if isinstance(data, dict) and data.get("pid") == os.getpid():
         try:
-            os.remove(path)
+            os.remove(path)  # safe: on this computer only, outside the business folder: no sync program holds it
         except OSError:
             pass
 

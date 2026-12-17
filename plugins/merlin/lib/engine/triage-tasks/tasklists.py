@@ -83,13 +83,13 @@ def replace(src, dst):
     """os.replace. On Windows only, retry for up to 2 seconds while another program
     (Dropbox, antivirus, a reader) holds DST open, then raise."""
     if _fcntl is not None:
-        os.replace(src, dst)
+        os.replace(src, dst)  # safe: this is the retry itself: the task list has its own lock and tries for 2 seconds
         return
     import time
     deadline = time.time() + 2.0
     while True:
         try:
-            os.replace(src, dst)
+            os.replace(src, dst)  # safe: this is the retry itself: the task list has its own lock and tries for 2 seconds
             return
         except PermissionError:
             if time.time() >= deadline:

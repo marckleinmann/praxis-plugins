@@ -160,7 +160,9 @@ under the frontmatter instead. Never claim or guess an id for a pending add.
 Nothing delivers these records by itself. Tell the user the record exists and
 where. When the folder is in reach again, run the `add` or `apply` the record
 holds, then change `status:` to `REPLAYED`, add `replayed:` with the date and
-the id the engine gave, and rename the file to end in `.replayed.md`.
+the id the engine gave, and rename the file to end in `.replayed.md`. If the rename is refused because another
+program has the file open, try again in a few seconds. Still refused: leave the name.
+`status: REPLAYED` in the file is what counts, so never add that task a second time.
 
 ## Switching it on
 

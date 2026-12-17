@@ -26,6 +26,8 @@ import hashlib
 import json
 import os
 import sys
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = HERE
@@ -128,7 +130,7 @@ def write_atomic(path, text):
     tmp = '%s.tmp-%d' % (path, os.getpid())
     with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
-    os.replace(tmp, path)
+    safe_files.replace_file(tmp, path)
 
 
 def read_record(state):
@@ -228,7 +230,7 @@ def status(copies, state):
         save_record(state, record)
     save_pending(state, pending)
     try:
-        os.remove(os.path.join(state, FLAG_NAME))
+        safe_files.remove_quietly(os.path.join(state, FLAG_NAME))
     except OSError:
         pass
     return out, pending

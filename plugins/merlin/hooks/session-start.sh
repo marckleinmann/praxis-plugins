@@ -259,10 +259,10 @@ if [ "$SOURCE" = "option" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "notsetu
       D=$(json_escape "$(to_native "$DATA")")
       NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       if printf '{\n  "data_root": "%s",\n  "praxis_root": "%s",\n  "written_by": "merlin plugin %s, session-start hook",\n  "written_at": "%s",\n  "data_access": "local"\n}\n' \
-          "$D" "$D" "$VERSION" "$NOW" > "$TMP" 2>/dev/null && mv -f "$TMP" "$POINTER" 2>/dev/null; then
+          "$D" "$D" "$VERSION" "$NOW" > "$TMP" 2>/dev/null && mv -f "$TMP" "$POINTER" 2>/dev/null; then  # safe: on this computer only, outside the business folder: no sync program holds it
         POINTER_NOTE="The pointer file ~/.merlin/instance.json was written now and names this folder."
       else
-        rm -f "$TMP" 2>/dev/null
+        rm -f "$TMP" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
         POINTER_NOTE="The pointer file ~/.merlin/instance.json could not be written. Scripts and Codex will not find this folder until it can be."
       fi
     else
@@ -391,8 +391,8 @@ if [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "nots
   if [ "$RECORD" = 1 ]; then
     if mkdir -p "$POINTER_DIR" 2>/dev/null; then
       VTMP="${POINTER_DIR}/.last-version.$$"
-      if ! { printf '%s\n' "$VERSION" > "$VTMP" && mv -f "$VTMP" "$LAST_VERSION"; } 2>/dev/null; then
-        rm -f "$VTMP" 2>/dev/null
+      if ! { printf '%s\n' "$VERSION" > "$VTMP" && mv -f "$VTMP" "$LAST_VERSION"; } 2>/dev/null; then  # safe: on this computer only, outside the business folder: no sync program holds it
+        rm -f "$VTMP" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
       fi
     fi
   fi
@@ -427,7 +427,7 @@ if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
       *[!0-9]*) ;;
       *) [ "$(($(date +%s) - SINCE))" -lt 600 ] && kill -0 "$MOVER" 2>/dev/null && MOVE=0 ;;
     esac
-    [ "$MOVE" = 1 ] && rm -f "$POINTER_DIR/copies-moving" 2>/dev/null
+    [ "$MOVE" = 1 ] && rm -f "$POINTER_DIR/copies-moving" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
   fi
   if [ "$MOVE" = 1 ] && [ -w "$POINTER_DIR" ]; then
     bash "$ROOT/skills/setup/scripts/setup.sh" --move-copies --at-start --data "$(to_native "$DATA")" </dev/null >/dev/null 2>&1 &
@@ -440,10 +440,10 @@ if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
   fi
   # One start takes the count and says it: the rename is what makes it one.
   SAID="$POINTER_DIR/.copies-moved.$$"
-  if [ -f "$POINTER_DIR/copies-moved" ] && mv "$POINTER_DIR/copies-moved" "$SAID" 2>/dev/null; then
+  if [ -f "$POINTER_DIR/copies-moved" ] && mv "$POINTER_DIR/copies-moved" "$SAID" 2>/dev/null; then  # safe: on this computer only, outside the business folder: no sync program holds it
     MOVED=0
     while read -r n; do n=${n%$'\r'}; case "$n" in ""|*[!0-9]*) ;; *) MOVED=$((MOVED + n)) ;; esac; done 2>/dev/null < "$SAID"
-    rm -f "$SAID" 2>/dev/null
+    rm -f "$SAID" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
     case "$MOVED" in
       0) ;;
       1) COPIES_LINE="an old copy of their Claude settings file" ;;

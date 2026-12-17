@@ -55,4 +55,14 @@ if [ -n "$PYARG" ]; then
 else
   printf '%s' "$INPUT" | "$PY" -I -B "$HERE/$SCRIPT" 2>/dev/null
 fi
+
+# At the start of a chat, beside it and never waited for: once a day, Merlin's own old temporary
+# files go from the business folder (clear_leftovers.py says which, and when).
+if [ "$SCRIPT" = "home_context.py" ]; then
+  if [ -n "$PYARG" ]; then
+    "$PY" "$PYARG" -I -B "$HERE/clear_leftovers.py" </dev/null >/dev/null 2>&1 &
+  else
+    "$PY" -I -B "$HERE/clear_leftovers.py" </dev/null >/dev/null 2>&1 &
+  fi
+fi
 exit 0

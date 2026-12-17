@@ -71,6 +71,8 @@ import os  # noqa: E402
 import re  # noqa: E402
 import tempfile  # noqa: E402
 from datetime import datetime  # noqa: E402
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -510,7 +512,7 @@ def create_new(path, text):
     place (never over an existing name), then read back and compared."""
     data = text.encode('utf-8')
     folder = os.path.dirname(path)
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.merlin-', suffix='.tmp')
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.%s.' % os.path.basename(path), suffix='.tmp')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(data)
@@ -520,16 +522,17 @@ def create_new(path, text):
         os.umask(mask)
         os.chmod(tmp, 0o666 & ~mask)
         try:
-            os.link(tmp, path)
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                raise
+            except OSError:
+                safe_files.replace_file(tmp, path, new=True)
         except FileExistsError:
             raise Failed('%s appeared while Merlin was writing, so Merlin left it alone.' % path)
-        except OSError:
-            if os.path.lexists(path):
-                raise Failed('%s appeared while Merlin was writing, so Merlin left it alone.' % path)
-            os.rename(tmp, path)
     finally:
         if os.path.lexists(tmp):
-            os.unlink(tmp)
+            safe_files.remove_quietly(tmp)
     readback(path, data)
 
 
@@ -538,17 +541,17 @@ def replace_file(path, text):
     data = text.encode('utf-8')
     folder = os.path.dirname(path)
     mode = os.stat(path).st_mode & 0o7777
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.merlin-', suffix='.tmp')
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.%s.' % os.path.basename(path), suffix='.tmp')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        safe_files.replace_file(tmp, path)
     finally:
         if os.path.lexists(tmp):
-            os.unlink(tmp)
+            safe_files.remove_quietly(tmp)
     readback(path, data)
 
 

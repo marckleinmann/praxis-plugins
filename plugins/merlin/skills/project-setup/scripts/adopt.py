@@ -51,6 +51,8 @@ import os
 import re
 import sys
 import tempfile
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HOLDS = ('CLAUDE.md', 'AGENTS.md', '.claude/skills/', 'brief.md', 'CONTINUITY.md')
 DATA_KEYS = ('about_me', 'memory', 'task_list', 'task_ids', 'run_state')
@@ -289,6 +291,8 @@ def skip_reason(name, path, hq, data_paths, regs):
     for r in regs:
         if r['name'] == name or (r['resolved'] and r['resolved'] == rp):
             return 'registered'
+    if safe_files.is_unfinished(path):      # a step of Merlin's was still filling it: never offered as a project
+        return 'unfinished'
     if is_construction_job(path):
         return 'construction-job'
     return None
@@ -373,10 +377,10 @@ def write_atomic(path, text):
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, mode)
-        os.replace(tmp, target)
+        safe_files.replace_file(tmp, target)
     except BaseException:
         if os.path.exists(tmp):
-            os.unlink(tmp)
+            safe_files.remove_quietly(tmp)
         raise
 
 

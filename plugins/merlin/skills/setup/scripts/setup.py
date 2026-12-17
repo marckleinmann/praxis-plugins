@@ -120,6 +120,8 @@ import re
 import shutil
 import subprocess
 import sys
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 
 # --- Portable lock and output: twin of lock_nb and utf8_stdio in the task engine's
@@ -289,10 +291,10 @@ def save_record(rec):
         with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(rec, f, indent=2)
             f.write('\n')
-        os.replace(tmp, RECORD)
+        os.replace(tmp, RECORD)  # safe: on this computer only, outside the business folder: no sync program holds it
     except OSError:
         with contextlib.suppress(OSError):
-            os.remove(tmp)
+            os.remove(tmp)  # safe: on this computer only, outside the business folder: no sync program holds it
         raise
 
 
@@ -954,12 +956,12 @@ def set_name(data, name):
     with open(tmp, 'w', encoding='utf-8', newline='') as f:
         f.write(new)
     shutil.copymode(path, tmp)
-    os.replace(tmp, path)
+    safe_files.replace_file(tmp, path)
     if manifest_name(data) != name:
         with open(tmp, 'w', encoding='utf-8', newline='') as f:
             f.write(text)
         shutil.copymode(path, tmp)
-        os.replace(tmp, path)
+        safe_files.replace_file(tmp, path)
         say('Business name: the name could not be read back the same way, so Merlin\'s settings file (manifest.yaml) '
             'was put back as it was.')
         return 1
@@ -1252,7 +1254,7 @@ def write_pointer(root, want):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(body, f, indent=2, ensure_ascii=False)
         f.write('\n')
-    os.replace(tmp, POINTER)
+    os.replace(tmp, POINTER)  # safe: on this computer only, outside the business folder: no sync program holds it
     rec = load_record()
     rec['pointer_written'] = True
     save_record(rec)
@@ -1566,12 +1568,13 @@ def engine_busy(*folders):
     return held, False
 
 
-def write_json_atomic(path, obj):
+def write_move_record(path, obj):
+    """Save the record of a move. Raises OSError when it cannot be saved: the move stops on that."""
     tmp = path + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(obj, f, indent=2, ensure_ascii=False)
         f.write('\n')
-    os.replace(tmp, path)
+    safe_files.replace_file(tmp, path)
 
 
 def _move_record(path):
@@ -1899,13 +1902,13 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
     made = [p for p in (os.path.join(d, *parts[:n]) for n in range(len(parts), 0, -1)) if not os.path.isdir(p)]
     try:
         os.makedirs(os.path.dirname(rec_path), exist_ok=True)
-        write_json_atomic(rec_path, rec)
+        # Picking up a move whose first rename is the folder this record sits in: the record is there already, and
+        # writing it again would make a sync program hold that folder just before its rename, every time.
+        if not (rec.get('resumed_at') and os.path.isfile(rec_path) and any(is_within(rec_path, s) for _i, s, _t in todo)):
+            write_move_record(rec_path, rec)
     except OSError as e:
         for p in [rec_path + '.tmp'] + made:
-            try:
-                (os.rmdir if p in made else os.remove)(p)
-            except OSError:
-                pass
+            (safe_files.remove_empty if p in made else safe_files.remove_quietly)(p)
         say('setup: the move could not start: the record it keeps of the move could not be written (%s). Nothing '
             'was moved, and the business folder is as it was. Fix the cause, then run the move again. Nothing was '
             'written.' % (getattr(e, 'strerror', None) or e))
@@ -1917,12 +1920,12 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
             os.makedirs(os.path.join(hq, sub), exist_ok=True)
         for i, src, t in todo:
             step = 'renaming %s to %s' % (os.path.relpath(src, d), os.path.relpath(t, d))
-            os.rename(src, t)
+            safe_files.rename_retry(src, t)      # never a copy: the next run refuses an item that is in both places
             rec['renames'][i]['done'] = True
             if rec_path == src or is_within(rec_path, src):
                 rec_path = t + rec_path[len(src):]
             step = 'writing the move record'
-            write_json_atomic(rec_path, rec)
+            write_move_record(rec_path, rec)
         if write_manifest:
             step = 'writing Merlin\'s settings file (manifest.yaml) into the HQ folder'
             with open(flat_manifest, encoding='utf-8', newline='') as f:
@@ -1930,24 +1933,24 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
             tmp = to['manifest'] + '.move-tmp'
             with open(tmp, 'w', encoding='utf-8', newline='') as f:
                 f.write(new_text)
-            os.replace(tmp, to['manifest'])
+            safe_files.replace_file(tmp, to['manifest'])
             rec['manifest_edit'] = changes
             rec['manifest_edited'] = True
             step = 'writing the move record'
-            write_json_atomic(rec_path, rec)
+            write_move_record(rec_path, rec)
         if move_aside:
             step = 'renaming the old settings file (manifest.yaml) to %s' % os.path.relpath(aside, d)
             os.makedirs(os.path.dirname(aside), exist_ok=True)
-            os.rename(flat_manifest, aside)
+            safe_files.rename_retry(flat_manifest, aside)
             rec['manifest_moved_aside'] = True
             step = 'writing the move record'
-            write_json_atomic(rec_path, rec)
+            write_move_record(rec_path, rec)
     # Any failure, not only a disk error, stops here: the record says which step it stopped at and the
     # user gets plain words naming the record, never a traceback with the record left "in progress".
     except (Exception, SystemExit) as e:
         rec['status'] = 'stopped while %s' % step
         try:
-            write_json_atomic(rec_path, rec)
+            write_move_record(rec_path, rec)
         except OSError:
             pass
         say('setup: the move stopped part-way, while %s (%s). Nothing was deleted. The move record, %s, lists '
@@ -1958,7 +1961,8 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
     lost = [os.path.join(d, r['to']) for r in rec['renames'] if not os.path.lexists(os.path.join(d, r['to']))]
     if after['rule'] != 2 or after['hq'] != hq or lost:
         rec['status'] = 'stopped: the check after the move failed'
-        write_json_atomic(rec_path, rec)
+        with contextlib.suppress(OSError):
+            write_move_record(rec_path, rec)
         say('setup: the move did not check out: %s. Nothing was deleted. The move record, %s, lists what moved. %s'
             % ('missing ' + ', '.join(lost) if lost else 'the folder does not read as having one HQ folder', rec_path,
                MOVE_HELP))
@@ -1970,7 +1974,7 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
     except (Exception, SystemExit) as e:
         rec['status'] = 'stopped while filling in the starter files'
         try:
-            write_json_atomic(rec_path, rec)
+            write_move_record(rec_path, rec)
         except OSError:
             pass
         say('setup: the move stopped part-way, while filling in the starter files (%s). Nothing was deleted. The move '
@@ -1979,14 +1983,20 @@ def _execute_move(root, d, hq, rec, rec_path, todo, write_manifest, move_aside):
     missing = [after[k] for k in DATA_KEYS if not os.path.exists(after[k])]
     if missing:
         rec['status'] = 'stopped: starter files missing after the move'
-        write_json_atomic(rec_path, rec)
+        with contextlib.suppress(OSError):
+            write_move_record(rec_path, rec)
         say('setup: after the move these are still missing: %s. Nothing was deleted. The move record, %s, lists what '
             'moved. %s' % (', '.join(os.path.relpath(m, d) for m in missing), rec_path, MOVE_HELP))
         return 1
     rec['status'] = 'complete'
     rec['completed_at'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     rec['starter_files_created'] = created
-    write_json_atomic(rec_path, rec)
+    try:
+        write_move_record(rec_path, rec)
+    except OSError as e:
+        say('setup: every file is in its new place, but the record of the move could not be finished (%s). Nothing was '
+            'deleted. Run setup again in a minute and it finishes the record: %s.' % (_stop_reason(e), rec_path))
+        return 1
     say('Done. Merlin\'s own files now sit in the HQ folder %s.' % hq)
     say('Renamed: %d items. Settings file written with %d changes; the old one is kept as %s. Starter files: %d '
         'created, %d already there and left as they were.'
@@ -2122,10 +2132,10 @@ def write_json_atomic(path, obj):
             f.write('\n')
         if os.path.exists(target):
             shutil.copymode(target, tmp)
-        os.replace(tmp, target)
+        os.replace(tmp, target)  # safe: on this computer only, outside the business folder: no sync program holds it
     except OSError:
         try:
-            os.remove(tmp)
+            os.remove(tmp)  # safe: on this computer only, outside the business folder: no sync program holds it
         except OSError:
             pass
         return ('%s could not be written: another program may have it open. Close other Claude '
@@ -2142,10 +2152,10 @@ def write_bytes_atomic(path, data):
             f.write(data)
         if os.path.exists(target):
             shutil.copymode(target, tmp)
-        os.replace(tmp, target)
+        os.replace(tmp, target)  # safe: on this computer only, outside the business folder: no sync program holds it
     except OSError:
         with contextlib.suppress(OSError):
-            os.remove(tmp)
+            os.remove(tmp)  # safe: on this computer only, outside the business folder: no sync program holds it
         return ('%s could not be written: another program may have it open. Close other Claude '
                 'windows and run setup again.' % tilde(path))
     return None
@@ -2208,11 +2218,10 @@ def move_copies(data):
             dst, fd = new_copy(os.path.basename(src))
             with os.fdopen(fd, 'wb') as f:
                 f.write(whole)
-            os.remove(src)
+            safe_files.remove_or_stop(src, 1.0)      # this runs at the start of a chat; the next one tries again
         except OSError:
             if dst and os.path.exists(src):
-                with contextlib.suppress(OSError):
-                    os.remove(dst)
+                safe_files.remove_quietly(dst)
             if os.path.exists(src):   # else another chat moved it first
                 left.append(src)
             continue
@@ -2229,12 +2238,11 @@ def move_copies(data):
             with contextlib.suppress(OSError):   # the copies are safe, and Remove manages without this
                 save_record(rec)
         for d in {os.path.dirname(src) for src in moved}:
-            with contextlib.suppress(OSError):   # only when nothing else is in them
-                os.rmdir(d)
-                os.rmdir(os.path.split(d)[0])
+            if safe_files.remove_empty(d):   # only when nothing else is in them
+                safe_files.remove_empty(os.path.split(d)[0])
     if not left:
         with contextlib.suppress(OSError):
-            os.remove(COPIES_DUE)
+            os.remove(COPIES_DUE)  # safe: on this computer only, outside the business folder: no sync program holds it
     return len(moved), left
 
 
@@ -2434,7 +2442,7 @@ def auto_update_undo(rec):
                 settings.pop('extraKnownMarketplaces', None)
             setup_made = a.get('created_file') or (rec.get('settings') or {}).get('created_file')
             if not settings and setup_made:
-                os.remove(SETTINGS)
+                os.remove(SETTINGS)  # safe: on this computer only, outside the business folder: no sync program holds it
             else:
                 err = write_json_atomic(SETTINGS, settings)
                 if err:
@@ -2751,7 +2759,7 @@ def remove(data, yes, keys):
             same = False
         # A backup means the file was there before the line went in, so it goes back to that copy.
         if same and s.get('created_file') and not s.get('backup'):
-            os.remove(SETTINGS)
+            os.remove(SETTINGS)  # safe: on this computer only, outside the business folder: no sync program holds it
             say('Folder access: removed. Setup had created ~/.claude/settings.json and nothing else changed it since, so it was deleted.')
         elif same and s.get('backup') and os.path.exists(s['backup']):
             with open(s['backup'], 'rb') as f:
@@ -2782,7 +2790,7 @@ def remove(data, yes, keys):
                     settings.pop('permissions')
                 err = None
                 if not settings and s.get('created_file'):
-                    os.remove(SETTINGS)
+                    os.remove(SETTINGS)  # safe: on this computer only, outside the business folder: no sync program holds it
                 else:
                     err = write_json_atomic(SETTINGS, settings)
                 if err:
@@ -2804,7 +2812,7 @@ def remove(data, yes, keys):
             a -= len(sep)
         rest = text[:a] + text[b:]
         if not rest.strip() and (c or {}).get('created_file'):
-            os.remove(CODEX_AGENTS)
+            os.remove(CODEX_AGENTS)  # safe: on this computer only, outside the business folder: no sync program holds it
         else:
             with open(CODEX_AGENTS, 'w', encoding='utf-8') as f:
                 f.write(rest)
@@ -2815,13 +2823,13 @@ def remove(data, yes, keys):
         say('Keys: %s %s.' % (k, 'deleted' if r.returncode == 0 else 'was not in the Keychain'))
     if lane and os.path.exists(lane.get('file') or ''):
         if sha256_file(lane['file']) == lane.get('written_sha256'):
-            os.remove(lane['file'])
+            os.remove(lane['file'])  # safe: on this computer only, outside the business folder: no sync program holds it
             say('Task numbers: the lane file %s was deleted.' % tilde(lane['file']))
         else:
             say('Task numbers: the lane file %s changed since setup wrote it, so it was left as it is.' % tilde(lane['file']))
     if os.path.isdir(HOME_STATE):
         say(stop_home_server())
-        shutil.rmtree(HOME_STATE, ignore_errors=True)
+        shutil.rmtree(HOME_STATE, ignore_errors=True)  # safe: on this computer only, outside the business folder: no sync program holds it
         say('Merlin home: ~/.merlin/home %s.' % ('could not be deleted completely' if os.path.exists(HOME_STATE)
                                                  else 'was deleted'))
     if not undone:
@@ -2832,28 +2840,28 @@ def remove(data, yes, keys):
                                          else ('', 's')))
         return 1
     if os.path.exists(POINTER):
-        os.remove(POINTER)
+        os.remove(POINTER)  # safe: on this computer only, outside the business folder: no sync program holds it
         say('Deleted %s.' % POINTER_WORDS)
     if os.path.exists(LAST_VERSION):
-        os.remove(LAST_VERSION)
+        os.remove(LAST_VERSION)  # safe: on this computer only, outside the business folder: no sync program holds it
     if os.path.exists(RECORD):
-        os.remove(RECORD)
+        os.remove(RECORD)  # safe: on this computer only, outside the business folder: no sync program holds it
     if os.path.isdir(BACKUPS):
         if whole:
-            shutil.rmtree(BACKUPS, ignore_errors=True)
+            shutil.rmtree(BACKUPS, ignore_errors=True)  # safe: on this computer only, outside the business folder: no sync program holds it
         else:
             # Gone or empty when Remove began: a copy may be all that is left of the person's settings.
             say('Your Claude settings file was missing, empty or unreadable, so the copies setup kept of it stay in '
                 '~/.merlin/backups. Delete that folder when you do not need them.')
-    notes = [COPIES_DUE, COPIES_MOVED, COPIES_MOVING]
+    notes = [COPIES_DUE, COPIES_MOVED, COPIES_MOVING, home('.merlin', 'leftovers.json')]   # the last one: clear_leftovers.py
     with contextlib.suppress(OSError):   # what a run left when it was stopped halfway
         notes += [home('.merlin', n) for n in os.listdir(home('.merlin'))
-                  if n.startswith('.copies-moved.') or (n.startswith('setup-record.json.') and n.endswith('.tmp'))]
+                  if n.startswith(('.copies-moved.', 'leftovers.json.')) or (n.startswith('setup-record.json.') and n.endswith('.tmp'))]
     for note in notes:
         with contextlib.suppress(OSError):
-            os.remove(note)
+            os.remove(note)  # safe: on this computer only, outside the business folder: no sync program holds it
     try:
-        os.rmdir(home('.merlin'))
+        os.rmdir(home('.merlin'))  # safe: on this computer only, outside the business folder: no sync program holds it
     except OSError:
         pass
     say('Next: remove the Merlin plugin straight away. In the Claude app: the Plugins screen. In a terminal: '

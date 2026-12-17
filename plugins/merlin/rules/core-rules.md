@@ -95,7 +95,7 @@ Inside the business folder, and only there:
 
 Rules for every write:
 
-- Write to a temporary file and rename it into place, so a crash never leaves a half-written file.
+- A script writes a temporary file and gives it its real name at the end, so a crash never leaves a half-written file. When you write a file yourself, write it directly. On Windows, Dropbox holds a new file for a second or two, and renaming, moving or deleting it then fails: wait a few seconds and try once more.
 - Never overwrite a user file without saying so first. Never delete one without the user's yes.
 - A new folder needs a reason. Use the existing layout before inventing a new place.
 - Outside the business folder, write only what the user asked for, where the user asked for it.

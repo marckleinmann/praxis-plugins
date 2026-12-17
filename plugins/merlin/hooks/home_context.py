@@ -893,11 +893,14 @@ def switch_cmd(folder, turn_off):
         return ("The Merlin home is off for this business folder: a new chat no longer opens it. "
                 "The switch is the empty file %s. To undo: say \"turn the Merlin home back on\"." % path)
     if os.path.exists(path):
-        os.remove(path)
+        sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "lib"))
+        import safe_files      # here, not at the top: a hook has 5 seconds, and only this command needs it
         try:
-            os.rmdir(os.path.split(path)[0])  # the home's own folder, only when it is empty
-        except OSError:
-            pass
+            safe_files.remove_or_stop(path)
+        except safe_files.FileHeld:
+            raise Refusal("the Merlin home is still off: another program, most likely Dropbox, has its switch file open "
+                          "(%s). Say \"turn the Merlin home back on\" again in a minute" % path)
+        safe_files.remove_empty(os.path.split(path)[0])  # the home's own folder, only when it is empty
     return ("The Merlin home is on for this business folder: the next new chat opens it. "
             "To undo: say \"turn off the Merlin home\".")
 
@@ -925,7 +928,7 @@ def stop_cmd():
     data = read_json(state)
     if isinstance(data, dict) and hs.probe(data.get("port") or 0, secret, timeout=0.25)[0] != "ours":
         try:
-            os.remove(state)  # left by a server that was stopped without its own clean-up
+            os.remove(state)  # left by a server that was stopped without its own clean-up  # safe: on this computer only, outside the business folder: no sync program holds it
         except OSError:
             pass
     if stuck:

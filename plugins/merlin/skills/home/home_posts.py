@@ -31,6 +31,7 @@ import json
 import os
 import re
 import stat
+import sys
 import threading
 import time
 
@@ -547,11 +548,22 @@ def clean_body(data):
     return words
 
 
+def safe_files():
+    """lib/safe_files.py: saving and deleting while a sync program holds a file. Loaded when a file is written, not at
+    the top: the start-up hook loads this file and has 5 seconds."""
+    lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "lib")
+    if lib not in sys.path:
+        sys.path.insert(1, lib)
+    import safe_files as module
+    return module
+
+
 def write_beside(path, data, mode, replace_retry):
     """Write DATA to PATH whole and at once: a new file in the same folder, made fresh (never
     one already there, never through a link), then a replace. The new file keeps MODE."""
     folder, name = os.path.split(path)
-    tmp = os.path.join(folder, ".%s.home-%d-%d.tmp" % (name, os.getpid(), threading.get_ident() % 100000))
+    # a new number each time: on Windows the one before can still be there, held by a sync program
+    tmp = os.path.join(folder, ".%s.home-%d-%d.tmp" % (name, os.getpid(), int.from_bytes(os.urandom(4), "big")))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(tmp, flags, 0o600)
     try:
@@ -565,10 +577,7 @@ def write_beside(path, data, mode, replace_retry):
             pass
         replace_retry(tmp, path)
     except BaseException:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
+        safe_files().remove_quietly(tmp)
         raise
 
 
@@ -763,12 +772,28 @@ def create_new(path, data):
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
     except BaseException:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        take_away(path)
         raise
     return True
+
+
+def take_away(path):
+    """Delete a file a step could not finish. Held, it is emptied: an empty file is never a post, and the next
+    try for the same slot clears it."""
+    try:
+        safe_files().remove_or_empty(path, limit=3.0)
+    except OSError:
+        pass
+
+
+def clear_empty(path):
+    """Delete what take_away could only empty, so the slot is free again."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return
+    if stat.S_ISREG(st.st_mode) and st.st_size == 0:
+        safe_files().remove_quietly(path)
 
 
 _CREATE_LOCK = threading.Lock()
@@ -798,13 +823,12 @@ def create_draft(business, hd, addons_file, card, plat, when, body):
         posts = ensure_plain_dir(project, RECORDS_DIR, made) if drafts else None
         if not drafts or not posts:
             for d in reversed(made):   # only the empty folders this request made
-                try:
-                    os.rmdir(d)
-                except OSError:
-                    pass
+                safe_files().remove_empty(d)
             raise Refused(403, "The post folder is not a plain folder.")
         words_path = os.path.join(drafts, pid + ".txt")
         record_path = os.path.join(posts, pid + ".json")
+        clear_empty(words_path)
+        clear_empty(record_path)
         if os.path.lexists(words_path) or os.path.lexists(record_path):
             raise Refused(409, "This slot already has a post.")
         record = {"id": pid, "card": card, "plat": plat, "surf": PLATFORMS[plat][0 if plat == "linkedin" else 1],
@@ -818,10 +842,7 @@ def create_draft(business, hd, addons_file, card, plat, when, body):
         except BaseException:
             made = False
         if not made:
-            try:
-                os.remove(words_path)
-            except OSError:
-                pass
+            take_away(words_path)
             raise Refused(409, "This slot already has a post.")
     return {"ok": True, "savedAt": time.strftime("%H:%M"), "chars": len(words),
             "wordsFile": os.path.basename(words_path), "base": digest(words), "post": pid}

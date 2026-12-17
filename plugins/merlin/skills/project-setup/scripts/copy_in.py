@@ -51,6 +51,8 @@ import shutil  # noqa: E402
 import stat  # noqa: E402
 import tempfile  # noqa: E402
 from datetime import datetime  # noqa: E402
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -147,12 +149,18 @@ def name_refusal(w, business, manifest, hq, name):
     if why == 'registered':
         return Refusal('%s is already a project in Merlin\'s settings file (%s). Pick another name. Nothing was '
                        'written.' % (name, manifest))
+    if why == 'unfinished':
+        why = None      # said below, with what to do
     if why in ('hq', 'merlin-data'):
         return Refusal('%s is the name of a folder that holds Merlin\'s own files. Pick another name. Nothing was '
                        'written.' % name)
     if why:
         return Refusal('"%s" is not a plain folder name. Pick another name. Nothing was written.' % name)
     if os.path.lexists(path):
+        if safe_files.is_unfinished(path):
+            return Refusal('The folder %s in the business folder %s is a copy that was never finished. The original is '
+                           'unchanged. Delete that unfinished folder, then copy again, or pick another name. Nothing was '
+                           'written.' % (name, business))
         if os.path.isdir(path) and not os.path.islink(path):
             return Refusal('There is already a folder named %s in the business folder %s. Pick another name. '
                            'Nothing was written.' % (name, business))
@@ -346,7 +354,7 @@ def remove_own(path):
     if not os.path.lexists(path):
         return
     if os.path.islink(path) or not os.path.isdir(path):
-        os.unlink(path)
+        safe_files.remove_quietly(path)
         return
     for d, subs, _ in os.walk(path):
         for n in subs:
@@ -356,7 +364,7 @@ def remove_own(path):
                     os.chmod(p, 0o700)
                 except OSError:
                     pass
-    shutil.rmtree(path)
+    safe_files.remove_quietly(path)
 
 
 def copy_file(src_path, dst_path):
@@ -402,8 +410,10 @@ def keep_times(path, st, link=False):
             raise
 
 
-def copy_tree(src, tmp, s):
-    """Copy the surveyed entries of SRC into TMP, check every file, then set modes and times."""
+def copy_tree(src, tmp, s, mark=False):
+    """Copy the surveyed entries of SRC into TMP, check every file, then set modes and times. With MARK, TMP is the
+    project's real folder: a file in it says it is unfinished until the last step."""
+    note = os.path.join(tmp, safe_files.UNFINISHED)
     done = {}
     rel = '.'
     try:
@@ -413,6 +423,10 @@ def copy_tree(src, tmp, s):
     except OSError as e:
         raise CopyFailed('.', e.strerror or str(e), where=tmp, own=False)
     try:
+        if mark:
+            with open(note, 'x', encoding='utf-8') as f:
+                json.dump({'what': 'Merlin was still copying this folder. Delete it and copy the folder again.',
+                           'last': safe_files.UNFINISHED + '.never'}, f)
         for rel in s['dirs']:
             os.mkdir(os.path.join(tmp, rel), 0o700)
         for rel, _ in s['files']:
@@ -435,6 +449,12 @@ def copy_tree(src, tmp, s):
             keep_times(dst, st)
         for rel, _ in s['links']:
             keep_times(os.path.join(tmp, rel), os.lstat(os.path.join(src, rel)), link=True)
+        if mark:
+            try:
+                safe_files.remove_or_stop(note)
+            except safe_files.FileHeld:
+                with open(note, 'w', encoding='utf-8') as f:
+                    json.dump({'what': 'Merlin finished this copy. This file is not needed any more.', 'finished': True}, f)
         # Folders last, deepest first, so filling them does not change their times. The owner
         # keeps full access, so Merlin can add the project's own files to the copy.
         for rel in list(reversed(s['dirs'])) + ['']:
@@ -465,10 +485,10 @@ def write_record(run_state, row):
             f.write(old + line)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        safe_files.replace_file(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
-            os.unlink(tmp)
+            safe_files.remove_quietly(tmp)
         raise
     return path
 
@@ -485,6 +505,10 @@ def copy_in(w, business, name, src, s, stale):
     tmp = partial_path(business, name)
     if stale:
         remove_own(tmp)
+        if os.path.lexists(tmp):
+            return emit({'failed': 'An unfinished copy from an earlier run could not be deleted, because another program '
+                                   'has a file in it open, most likely Dropbox: %s. Nothing was copied. Try again in a '
+                                   'minute.' % tmp, 'file': '.'}, 1)
     try:
         if s['unreadable']:
             # A folder that cannot be listed would otherwise be copied empty, and the check below
@@ -494,7 +518,22 @@ def copy_in(w, business, name, src, s, stale):
         if os.path.lexists(target):
             raise CopyFailed('.', 'something with that name appeared in the business folder during the copy',
                              where=target)
-        os.rename(tmp, target)
+        try:
+            safe_files.rename_retry(tmp, target)
+        except OSError as e:
+            if not (safe_files.on_windows() and safe_files.held(e)):
+                raise
+            # A sync program holds a file of the finished copy, so the folder cannot be renamed. Copy into the real
+            # folder, which says it is unfinished until every file is checked.
+            try:
+                copy_tree(src, target, s, mark=True)
+            except CopyFailed as why:
+                if why.own:
+                    remove_own(target)
+                raise CopyFailed(why.rel, why.why + (
+                    '. The unfinished folder %s could not be deleted: delete it, then copy again' % target
+                    if why.own and os.path.lexists(target) else ''), where=why.where)
+            remove_own(tmp)
     except CopyFailed as e:
         if e.own:
             remove_own(tmp)

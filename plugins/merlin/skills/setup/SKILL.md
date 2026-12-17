@@ -149,7 +149,9 @@ are three separate one-time steps, each in its own chat. This setup never offers
           there.
      4. Tell the user not to move the folder after setup records it. If the chosen
         folder is in Dropbox, Google Drive or iCloud Drive, also say the line it
-        printed about using the folder from one Mac at a time.
+        printed about using the folder from one Mac at a time. On a Windows PC with
+        Dropbox, add one line: "Merlin works while Dropbox is syncing. If a step ever
+        says a file is open in another program, try it again in a minute."
      Never suggest a folder named Merlin. If the `Open folder:` line names a folder
      the user does not recognise, ask which folder the Code tab is open on. Keep the
      business name for step 3: from the user, or from `Business name in this folder:`.

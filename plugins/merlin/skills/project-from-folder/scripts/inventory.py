@@ -42,6 +42,8 @@ import os  # noqa: E402
 import re  # noqa: E402
 import tempfile  # noqa: E402
 from datetime import datetime  # noqa: E402
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SETUP_REL = os.path.join('project-setup', 'scripts', 'copy_in.py')
@@ -316,16 +318,16 @@ def append_events(path, events):
         if old and not old.endswith(b'\n'):
             old += b'\n'
     new = ''.join(json.dumps(e, ensure_ascii=False) + '\n' for e in events).encode('utf-8')
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.ledger.', suffix='.tmp')
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix='.%s.' % os.path.basename(path), suffix='.tmp')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(old + new)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        safe_files.replace_file(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
-            os.unlink(tmp)
+            safe_files.remove_quietly(tmp)
         raise
 
 

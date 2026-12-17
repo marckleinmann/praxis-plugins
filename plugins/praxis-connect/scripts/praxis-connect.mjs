@@ -63,7 +63,7 @@ function writePrivate(path, data) {
   const tmp = `${path}.tmp-${process.pid}`;
   writeFileSync(tmp, data, { mode: 0o600 });
   if (!WIN) chmodSync(tmp, 0o600);
-  renameSync(tmp, path);
+  renameSync(tmp, path);  // safe: on this computer only, outside the business folder: no sync program holds it
 }
 
 function readJson(path) {
@@ -75,7 +75,7 @@ function readJson(path) {
 }
 
 function removeIfThere(path) {
-  if (existsSync(path)) unlinkSync(path);
+  if (existsSync(path)) unlinkSync(path);  // safe: on this computer only, outside the business folder: no sync program holds it
 }
 
 const device = () => {
@@ -251,7 +251,7 @@ function settings(write) {
   s.extraKnownMarketplaces = { ...(s.extraKnownMarketplaces || {}), [CATALOG]: entry };
   const tmp = `${SETTINGS}.tmp-${process.pid}`;
   writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n");
-  renameSync(tmp, SETTINGS);
+  renameSync(tmp, SETTINGS);  // safe: on this computer only, outside the business folder: no sync program holds it
   installSelf();
   say(`Added the praxis-construction entry to ${SETTINGS}.`);
   if (existsSync(SETTINGS_BACKUP)) say(`The previous file is kept at ${SETTINGS_BACKUP}.`);

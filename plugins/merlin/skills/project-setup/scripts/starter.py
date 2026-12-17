@@ -37,6 +37,8 @@ import io
 import json
 import os
 import sys
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, "lib"))
+import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting while a sync program holds a file)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -202,14 +204,14 @@ def main(argv):
         except OSError as e:
             failed.append({'name': name, 'reason': 'the folder could not be made: %s' % (e.strerror or e)})
             continue
-        mine = [(os.rmdir, folder)]
+        mine = [(safe_files.remove_empty, folder)]
         try:
             for sub in ('knowledge', 'outputs', 'updates'):
                 os.mkdir(os.path.join(folder, sub))
-                mine.append((os.rmdir, os.path.join(folder, sub)))
+                mine.append((safe_files.remove_empty, os.path.join(folder, sub)))
             for fn, text in (('brief.md', brief(name, today, mk)), ('CONTINUITY.md', continuity(name, today, mk))):
                 write_new(os.path.join(folder, fn), text)
-                mine.append((os.remove, os.path.join(folder, fn)))
+                mine.append((safe_files.remove_or_stop, os.path.join(folder, fn)))
             why = register(w, name)
             why = 'it could not be added to the project list: ' + why if why else None
         except OSError as e:
@@ -219,7 +221,10 @@ def main(argv):
             # right. Take out only what this run put there.
             for undo, path in reversed(mine):
                 with contextlib.suppress(OSError):
-                    undo(path)
+                    undo(path, 5.0)      # a sync program holds a new file for a moment: try again that long
+            if os.path.lexists(folder):
+                why = '%s. Part of it could not be deleted, because another program has it open: delete the folder %s, ' \
+                      'then run setup again' % (why.rstrip('.'), folder)
             failed.append({'name': name, 'reason': why})
             continue
         made.append({'name': name, 'folder': folder})
