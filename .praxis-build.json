@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.21",
-      "hash": "3f98a2b61c53836f48755ab972d85f9b4e95cb951b848ddc0cc7eb67772353f9",
+      "version": "1.7.22",
+      "hash": "db1d4eff8aa76ef27beb138ec64d9d6293fbae409e4e11cf8972c40873bd8922",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,11 +30,11 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "6180045809b7361cc5436b9ab57749d5455b5ff804290f6de7be6e6edbd80553",
-        ".codex-plugin/plugin.json": "d903bccd90fdeb886be4e5fcdd5cf1d557ad6c765a031e28518fd5172b0115d4",
+        ".claude-plugin/plugin.json": "1be40b047c291e27c5d72fc88e4c96f6e071a04e490e1555a65a95bd4de31e30",
+        ".codex-plugin/plugin.json": "79960bd800919fe99ed67c6dafebba4fe13a764941398eda6f7b43f3267aa829",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
-        "hooks/clear_leftovers.py": "fc6aa3bbc758ec720d8e07878cbea2ebb986741b03084804c1a23532b807b53d",
+        "hooks/clear_leftovers.py": "5ddc3f54c38c8b07764570b98a0961ff4915f9769d6f1aa4b2d2f63a1fead411",
         "hooks/home-start.sh": "579faf9acf8f3230a68f26976d60675e0e49bae9e5ec17a5f59f6e4404f7a027",
         "hooks/home_context.py": "53b4bde5a84217fc75e80afc1a8adf00d2c6d438041933f200efeab50e24fcdb",
         "hooks/home_prompt.py": "1c8672b170e2653b6edb3fd21dd65bbe32f135c7df27d08569f6960efe94b0e8",

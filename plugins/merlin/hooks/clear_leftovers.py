@@ -5,7 +5,11 @@ Dropbox holds that file on Windows, or the computer stops half way, the temporar
 beside the start of a chat. It prints nothing, and a failure changes nothing for the chat.
 
 A file goes only when all of this is true:
-  1. its name is one of the temporary names Merlin's own steps use (finished_name below),
+  1. its name is one of the temporary names Merlin's own steps use (finished_name below). In the customer's own
+     folders (the top of the business folder, of a client folder's job and of each project) it must also carry the
+     random part Merlin's steps add (.tmp-1a2b3c4d, or a dot in front and .x1y2z3a4.tmp or .home-1-2.tmp), or belong
+     to one of Merlin's own files (OWN_FILES, or the page of a project). So Quote.pdf.tmp-2 or Budget.xlsx.1234.tmp
+     beside the customer's Quote.pdf or Budget.xlsx stays,
   2. it was made and last changed more than 24 hours ago,
   3. the finished file it belongs to is there.
 A half-made project folder goes only when the finished project is there and holds every file of the half-made one, with
@@ -39,6 +43,7 @@ ONE_STEP = {"job": "job.json", "settings": "settings.json"}      # .job-ab12cd34
 BARE = {"job.json", "alerts.json", "manifest.yaml", "settings.json", "Jobs.html"}
 CHANGES = {"job.json", "log/log.csv"}
 PROJECT_FILES = ("job.json", "brief.md", "CONTINUITY.md")
+OWN_FILES = BARE | set(PROJECT_FILES) | {"TASKS.md", "calendar.json"}   # Merlin's own files in the customer's folders
 
 
 class TimeUp(Exception):
@@ -69,6 +74,12 @@ def finished_name(name, folder=""):
     if m and (m[1] in BARE or (folder and m[1] == os.path.basename(folder) + ".html")):
         return m[1]
     return None
+
+
+def merlins_mark(name):
+    """True when the name carries the random part only Merlin's own steps add."""
+    return bool(re.fullmatch(r"\.?.+\.tmp-[0-9a-f]{8}", name)
+                or re.fullmatch(r"\..+\.(?:[a-z0-9_]{8}|home-\d{1,10}-\d{1,10})\.tmp", name))
 
 
 def finished_folder(name):
@@ -137,13 +148,17 @@ class Sweep:
         if safe_files.remove_quietly(path):
             self.gone.append(path)
 
-    def top(self, folder):
-        """Temporary files directly in one folder. Returns what is in it."""
+    def top(self, folder, own=False, page=True):
+        """Temporary files directly in one folder. own=True: a folder only Merlin writes. page=False: the top of the
+        business folder, where <folder>.html is the customer's. Returns what is in it."""
         listed = self.names(folder)
         regular = {n for n, st in listed if stat.S_ISREG(st.st_mode)}
         for n, st in listed:
             if n in regular and self.old(st):
                 to = finished_name(n, folder)
+                if to and not own and not merlins_mark(n) and to not in OWN_FILES \
+                        and not (page and to == os.path.basename(folder) + ".html"):
+                    continue                # the customer's folder: a name like Quote.pdf.tmp-2 may be theirs
                 if to and to != n and to in regular:
                     self.delete(os.path.join(folder, n))
         return listed
@@ -184,14 +199,14 @@ def below(sweep, folder, depth):
 def places(sweep, business, hq):
     """The steps of one round: (a key that stays the same from day to day, what to do)."""
     listed = sweep.names(business)
-    steps = [("", lambda: (sweep.top(business), sweep.half_projects(business, listed)))]
+    steps = [("", lambda: (sweep.top(business, page=False), sweep.half_projects(business, listed)))]
     for n, st in listed:
         p = os.path.join(business, n)
         if n.startswith(".") or not stat.S_ISDIR(st.st_mode) or p == hq:
             continue
         steps.append((n, lambda p=p, n=n: one(sweep, p, n)))
     if hq != business:
-        steps.append((os.path.basename(hq) + "/", lambda: sweep.top(hq)))
+        steps.append((os.path.basename(hq) + "/", lambda: sweep.top(hq, own=True)))
     for x in ("state", "construction", "context", "live", "forms") if hq != business else ("state",):
         steps.append((x + "/", lambda p=os.path.join(hq, x): all_below(sweep, p)))
     return steps
@@ -200,17 +215,17 @@ def places(sweep, business, hq):
 def all_below(sweep, top):
     if os.path.isdir(top) and not os.path.islink(top):
         for p in below(sweep, top, DEPTH):
-            sweep.top(p)
+            sweep.top(p, own=True)
 
 
 def one(sweep, p, n):
     if n == "_Daily Briefing":
         for d in below(sweep, p, 1):
-            sweep.top(d)
+            sweep.top(d, own=True)
     elif n == "takeoff":
         for d in below(sweep, os.path.join(p, "out"), 1):
-            sweep.top(d)
-        sweep.top(os.path.join(p, ".cache", "jobs", "done"))
+            sweep.top(d, own=True)
+        sweep.top(os.path.join(p, ".cache", "jobs", "done"), own=True)
     else:
         inside = sweep.names(p)
         files = {x for x, st in inside if stat.S_ISREG(st.st_mode)}
