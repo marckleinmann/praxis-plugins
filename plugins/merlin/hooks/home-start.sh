@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Merlin home hooks (Claude Code): SessionStart, and UserPromptSubmit with "home_prompt.py".
+# Merlin home hooks (Claude Code): SessionStart, UserPromptSubmit with "home_prompt.py", and
+# UserPromptSubmit and Stop with "child_preview.py prompt|stop" (a sub-session's dropped page).
 #
 # Finds a Python 3.8 or later and runs the script named in $1 (default home_context.py) beside
 # this file with the event on stdin. home_context.py prints at most one JSON line, whose
@@ -15,7 +16,14 @@ HERE="${BASH_SOURCE[0]%/*}"
 [ "$HERE" = "${BASH_SOURCE[0]}" ] && HERE="."
 
 SCRIPT="home_context.py"
-case "${1:-}" in home_prompt.py) SCRIPT="home_prompt.py" ;; esac
+MODE=""
+case "${1:-}" in
+  home_prompt.py) SCRIPT="home_prompt.py" ;;
+  child_preview.py)
+    SCRIPT="child_preview.py"
+    case "${2:-}" in stop) MODE="stop" ;; *) MODE="prompt" ;; esac
+    ;;
+esac
 
 # Read the event JSON up to its end, so the caller never blocks on a full pipe, but for two
 # seconds at most, so a caller that never closes the pipe never holds the hook up.
@@ -51,9 +59,9 @@ done
 [ -n "$PY" ] || exit 0
 
 if [ -n "$PYARG" ]; then
-  printf '%s' "$INPUT" | "$PY" "$PYARG" -I -B "$HERE/$SCRIPT" 2>/dev/null
+  printf '%s' "$INPUT" | "$PY" "$PYARG" -I -B "$HERE/$SCRIPT" $MODE 2>/dev/null
 else
-  printf '%s' "$INPUT" | "$PY" -I -B "$HERE/$SCRIPT" 2>/dev/null
+  printf '%s' "$INPUT" | "$PY" -I -B "$HERE/$SCRIPT" $MODE 2>/dev/null
 fi
 
 # At the start of a chat, beside it and never waited for: once a day, Merlin's own old temporary

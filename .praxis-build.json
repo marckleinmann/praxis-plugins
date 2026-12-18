@@ -13,8 +13,8 @@
   ],
   "plugins": {
     "merlin": {
-      "version": "1.7.23",
-      "hash": "a54f4bde7cd213932ed537498e26189fb5becdd1c2673931ac4afee257118cfb",
+      "version": "1.7.24",
+      "hash": "12cf9b94ffae76efde5df025131fc2475ee9bc185bbaea0b7fcef1023e2f4239",
       "skills": [
         "about-me-setup",
         "anti-slop",
@@ -30,15 +30,16 @@
         "task-management"
       ],
       "files": {
-        ".claude-plugin/plugin.json": "693b221d23a4a00dd6f25c05d8a8deab0617ef537712e4c1b65d39480854c663",
-        ".codex-plugin/plugin.json": "25edef08e7e6005e90cd36617c9e289a785f93a28483c08652d116450047b5ef",
+        ".claude-plugin/plugin.json": "345543580749e407fac6f6bca804c7cccbc6f2e6093d5dc35b298b9d83fc0379",
+        ".codex-plugin/plugin.json": "a1c5c516b0cf04f40c7c24db56b5cd55ac3505b6a6a3c42fe7b1e7fee05acbdb",
         "LICENSE": "3a4a1539d3e265d98a43af998a13e28d4f04fcc35c283bec1e9bf7a86b266ef7",
         "NOTICE": "f18d64b82216e3fd6b5feb935e1233768fbdddda556006efa2856a80cfeafd9a",
+        "hooks/child_preview.py": "d16267c62157e59a1ee4a6f58fad840a7a9df1581c69d1a223bf1bf0f73b3009",
         "hooks/clear_leftovers.py": "5ddc3f54c38c8b07764570b98a0961ff4915f9769d6f1aa4b2d2f63a1fead411",
-        "hooks/home-start.sh": "579faf9acf8f3230a68f26976d60675e0e49bae9e5ec17a5f59f6e4404f7a027",
+        "hooks/home-start.sh": "4d3e1bda2ec78ba72b6ce964dedd47559d8322b9ad50b132200b620944ac7e91",
         "hooks/home_context.py": "53b4bde5a84217fc75e80afc1a8adf00d2c6d438041933f200efeab50e24fcdb",
         "hooks/home_prompt.py": "1c8672b170e2653b6edb3fd21dd65bbe32f135c7df27d08569f6960efe94b0e8",
-        "hooks/hooks.json": "929dd81495dd5d5b792fcfd23036c1a8b2a9887c3214403c3efd94f1f6be7303",
+        "hooks/hooks.json": "3e2dd7f366b659594d1e3fb8884bd1fe09e76e51657707e362ad0e0a6102e5dc",
         "hooks/session-start.sh": "f59fbc515be551b3b4d63e64bd74513db6388166b2d50b2e8c19a6f79a49d459",
         "lib/engine/triage-tasks/claim_id.py": "c7fc9ffc753eeaf39f6de3c96b0b37d8ca6c7972cc0f77236183886a2a22a18b",
         "lib/engine/triage-tasks/tasklists.py": "b09ce9c71979ed5d23c4229b352bd2ccad77b17f68c0e86271efb50c2ee087b9",
