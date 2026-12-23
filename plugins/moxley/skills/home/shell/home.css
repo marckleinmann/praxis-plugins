@@ -1,0 +1,613 @@
+/* Moxley home. Colours: the Moxley app layer, dark by default, light under data-mode="light".
+   Layout: data-layout="top" (menu along the top) or "side" (menu down the left side). */
+:root{color-scheme:dark;
+  --warm-500:#8494ad;--warm-975:#060b16;--warm-990:#04080f;
+  --app-panel:#0a1322;--app-surface:#0d182b;--app-raised:#15233c;--app-rule:#283b5c;--app-rule-soft:#1a2843;
+  --app-ink:#edf1e9;--app-muted:#b7c2d6;--app-faint:#8494ad;
+  --app-glass-a:rgba(18,31,54,.70);--app-glass-b:rgba(9,17,31,.66);--app-glass-edge:rgba(165,194,255,.12);
+  --app-where:#a5c2ff;--app-act:#b9e84b;--app-where-wash:rgba(165,194,255,.12);
+  --btn-action-bg:linear-gradient(180deg,#15253f,#101c31);--btn-action-border:#33497a;--btn-action-fg:#e3ebff;
+  --pill-act-border:rgba(185,232,75,.45);--pill-act-fg:#b9e84b;--pill-info-border:rgba(165,194,255,.35);--pill-info-fg:#a5c2ff;
+  --warn:#D4AA6E;--ground:#060b16;--dot:#8494ad;--dot-o:.30;
+  --focus:2px solid #c2d5ff;--elev:0 16px 40px -18px rgba(0,0,0,.70);
+  --ui:'Inter',system-ui,-apple-system,sans-serif;--moment:'Fraunces',Georgia,serif;--label:'JetBrains Mono','SF Mono',ui-monospace,monospace;
+  --rail-w:58px}
+html[data-mode="light"]{color-scheme:light;--warm-975:#f2f5fa;
+  --app-panel:#f6f8fc;--app-surface:#ffffff;--app-raised:#eef2f9;--app-rule:#cfd8e8;--app-rule-soft:#e1e7f2;
+  --app-ink:#0b1425;--app-muted:#374762;--app-faint:#5d6c85;
+  --app-glass-a:rgba(255,255,255,.9);--app-glass-b:rgba(255,255,255,.82);--app-glass-edge:rgba(11,20,37,.08);
+  --app-where:#2f5bb7;--app-act:#2f5bb7;--app-where-wash:rgba(47,91,183,.08);
+  --btn-action-bg:#ffffff;--btn-action-border:#c1cbdc;--btn-action-fg:#0b1425;
+  --pill-act-border:rgba(47,91,183,.40);--pill-act-fg:#2f5bb7;--pill-info-border:rgba(47,91,183,.32);--pill-info-fg:#2f5bb7;
+  --warn:#8A5A1A;--ground:#f2f5fa;--dot:#374762;--dot-o:.16;
+  --focus:2px solid #2f5bb7;--elev:0 12px 32px rgba(11,20,37,.12)}
+html[data-rail="open"]{--rail-w:204px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--ground);color:var(--app-ink);font:400 13.5px/1.55 var(--ui);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:var(--dot-o);
+  background-image:radial-gradient(var(--dot) 1.1px,transparent 1.3px);background-size:28px 28px}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:var(--focus);outline-offset:2px}
+svg.i{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+[hidden]{display:none!important}
+
+/* ---------- segmented switch ---------- */
+.seg{display:inline-flex;border:1px solid var(--app-rule);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;height:26px;padding:0 10px;font:500 11.5px/1 var(--ui);letter-spacing:0;text-transform:none;color:var(--app-muted)}
+.seg button[aria-pressed="true"]{background:var(--app-where-wash);color:var(--app-ink);box-shadow:inset 0 -2px 0 var(--app-where)}
+
+/* ---------- shared nav pieces ---------- */
+.logo img{display:block;height:24px;width:auto}
+.logo .l,.logo .k{display:none}
+html[data-mode="light"] .logo .l{display:block}
+html[data-mode="light"] .logo .d{display:none}
+.nl{display:flex;align-items:center;gap:10px;height:34px;padding:0 11px;border-radius:9px;border:1px solid transparent;background:transparent;
+  color:var(--app-muted);font:500 13px/1 var(--ui);white-space:nowrap;position:relative}
+.nl:hover{background:var(--app-where-wash);color:var(--app-ink)}
+.nl[aria-current="page"]{background:var(--app-where-wash);border-color:var(--pill-info-border);color:var(--app-ink)}
+.nl .ext{width:12px;height:12px;opacity:.7;margin-left:auto}
+.nl .tag{margin-left:auto;font:500 9px/1 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint);font-style:normal}
+.nl .lk{width:12px;height:12px;flex:none}
+/* A locked add-on (2026-12-11): lighter, never the weight of Projects or Guides. No hover fill;
+   when it is the page you are on, a thin underline instead of the blue capsule. */
+.nl.off{color:var(--app-faint);font-weight:400;opacity:.72}
+.nl.off:hover{background:transparent;color:var(--app-muted);opacity:1}
+.nl.off[aria-current="page"]{background:transparent;border-color:transparent;color:var(--app-muted);opacity:1;box-shadow:inset 0 -2px 0 var(--app-rule)}
+.pill.off{border-color:var(--app-rule);color:var(--app-faint)}
+.setrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:12px 0;border-top:1px solid var(--app-rule-soft)}
+.setrow:first-of-type{border-top:0;padding-top:0}
+.setrow b{font-weight:600;display:block}
+.setrow small{color:var(--app-muted);font-size:12.5px}
+.setrow .seg button{height:30px;padding:0 13px;font-size:12.5px}
+
+/* ---------- menu down the side ---------- */
+.rail{position:fixed;z-index:20;top:12px;left:12px;bottom:12px;width:var(--rail-w);display:flex;flex-direction:column;gap:4px;padding:10px 8px;
+  border-radius:14px;border:1px solid var(--app-glass-edge);background:linear-gradient(180deg,var(--app-glass-a),var(--app-glass-b));
+  backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);box-shadow:var(--elev);transition:width .18s cubic-bezier(.45,.05,.3,1)}
+.rail .top{display:flex;align-items:center;justify-content:space-between;height:40px;margin-bottom:8px;padding-left:5px}
+.rail .logo{overflow:hidden}
+.rail .sp{flex:1}
+.rail hr{border:0;border-top:1px solid var(--app-rule-soft);margin:6px 4px}
+.rail .nl{width:100%}
+.railbtn{width:30px;height:30px;flex:none;border-radius:8px;border:1px solid var(--app-rule);background:transparent;color:var(--app-muted);display:inline-flex;align-items:center;justify-content:center}
+.railbtn:hover{color:var(--app-ink);background:var(--app-where-wash)}
+html[data-rail="closed"] .rail .logo{display:none}
+html[data-rail="closed"] .rail .top{justify-content:center;padding-left:0}
+html[data-rail="closed"] .rail .nl{justify-content:center;padding:0}
+html[data-rail="closed"] .rail .nl span,html[data-rail="closed"] .rail .nl .ext,html[data-rail="closed"] .rail .nl .tag{display:none}
+html[data-rail="closed"] .rail .nl:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:30;
+  padding:6px 9px;border-radius:8px;background:var(--app-raised);border:1px solid var(--app-rule);color:var(--app-ink);font:500 12px/1 var(--ui);white-space:nowrap;box-shadow:var(--elev)}
+html[data-layout="side"] .topbar{display:none}
+html[data-layout="side"] main{margin-left:calc(var(--rail-w) + 12px);transition:margin-left .18s cubic-bezier(.45,.05,.3,1)}
+
+/* ---------- menu along the top ---------- */
+.topbar{position:sticky;z-index:20;top:12px;margin:12px auto 0;max-width:1120px;width:calc(100% - 32px);
+  display:flex;align-items:center;gap:6px;height:48px;padding:0 7px 0 14px;border-radius:12px;border:1px solid var(--app-glass-edge);
+  background:linear-gradient(180deg,var(--app-glass-a),var(--app-glass-b));backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);box-shadow:var(--elev)}
+.topbar .logo{margin-right:12px}
+.topbar .sp{flex:1}
+.topbar .nl.ic{padding:0;width:34px;justify-content:center}
+.topbar .nl.ic span{display:none}
+html[data-layout="top"] .rail{display:none}
+/* The top menu fits its width in steps that home.js picks by measuring (data-fit, 2026-12-11):
+   full, then compact (only the page you are on keeps its word), then icons (no words). */
+.topbar .nl{flex:none}
+.topbar[data-fit="compact"],.topbar[data-fit="icons"]{gap:2px;padding-left:10px}
+.topbar[data-fit="compact"] .logo,.topbar[data-fit="icons"] .logo{margin-right:6px}
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]):not(.ic),.topbar[data-fit="icons"] .nl[data-nav]:not(.ic),
+.topbar[data-fit="compact"] .nl.gd,.topbar[data-fit="icons"] .nl.gd,
+.topbar[data-fit="compact"] .shared-top>.nl,.topbar[data-fit="icons"] .shared-top>.nl{padding:0;width:34px;justify-content:center;gap:0}
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]) span,.topbar[data-fit="icons"] .nl[data-nav] span,
+.topbar[data-fit="compact"] .nl.gd span,.topbar[data-fit="icons"] .nl.gd span,
+.topbar[data-fit="compact"] .shared-top>.nl span,.topbar[data-fit="icons"] .shared-top>.nl span,
+.topbar[data-fit="compact"] .nl.gd .ext,.topbar[data-fit="icons"] .nl.gd .ext,
+.topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]) .lk,.topbar[data-fit="icons"] .nl[data-nav] .lk{display:none}
+.topbar[data-fit="icons"] .logo .k,.topbar[data-fit~="tight"] .logo .k{display:block;height:22px}
+html .topbar[data-fit="icons"] .logo .d,html .topbar[data-fit="icons"] .logo .l,html .topbar[data-fit~="tight"] .logo .d,html .topbar[data-fit~="tight"] .logo .l{display:none}
+/* "tight" (2026-12-20, ENG132): every button is its icon at 30px with no gap; the page you are on keeps
+   only its underline. Past that the bar scrolls inside itself, so the look toggle and Settings are
+   never off the page. Six add-on tabs need it below about 470px. */
+.topbar[data-fit~="tight"]{gap:0;padding-left:8px;padding-right:6px}
+.topbar[data-fit~="tight"] .logo{margin-right:4px}
+.topbar[data-fit~="tight"] .logo .k{height:20px}
+.topbar[data-fit~="tight"] .nl,.topbar[data-fit~="tight"] .nl[aria-current="page"]{padding:0;width:30px;justify-content:center;gap:0}
+.topbar[data-fit~="tight"] .nl span,.topbar[data-fit~="tight"] .nl .ext,.topbar[data-fit~="tight"] .nl .lk{display:none}
+.topbar[data-fit~="tight"] .nl[aria-current="page"]::after{left:6px;right:6px}
+.topbar[data-fit~="scroll"]{overflow-x:auto;scrollbar-width:none}
+.topbar[data-fit~="scroll"]::-webkit-scrollbar{display:none}
+
+/* ---------- page ---------- */
+main{position:relative;z-index:1}
+.col{max-width:1120px;margin:0 auto;padding:0 32px 72px}
+@media (max-width:760px){.col{padding:0 16px 56px}}
+.view{display:none}
+.view.on{display:block}
+.lab{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint)}
+.head{padding-top:36px}
+.hero{font:italic 500 34px/1.14 var(--moment);letter-spacing:-.015em;margin:10px 0 8px;max-width:26ch}
+h1{font:600 22px/1.25 var(--ui);letter-spacing:-.01em;margin:10px 0 6px;overflow-wrap:anywhere}
+h2{font:600 16px/1.3 var(--ui);margin:6px 0 4px}
+.lead{color:var(--app-muted);max-width:60ch;margin:0}
+.sec{margin-top:44px}
+.sec>.lead{margin-bottom:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(252px,100%),1fr));margin-top:16px}
+.grid.two{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+.card{background:var(--app-surface);border:1px solid var(--app-rule-soft);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+/* Saved text can hold a folder path or address with no space in it: let it break anywhere. */
+.card p,.card li{overflow-wrap:anywhere}
+a.card,.card.click{cursor:pointer;transition:border-color .15s,transform .15s,box-shadow .15s}
+a.card:hover,.card.click:hover{border-color:var(--pill-info-border);transform:translateY(-2px);box-shadow:var(--elev)}
+.btn{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--btn-action-border);background:var(--btn-action-bg);
+  color:var(--btn-action-fg);font:500 12.5px/1 var(--ui);white-space:nowrap}
+.btn svg{width:13px;height:13px;color:var(--app-where)}
+.btn:hover{border-color:var(--app-where)}
+.ghost{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--app-rule);background:transparent;color:var(--app-muted);font:500 12.5px/1 var(--ui);white-space:nowrap}
+.ghost:hover{color:var(--app-ink);border-color:var(--pill-info-border)}
+.ghost svg{width:13px;height:13px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:99px;border:1px solid var(--pill-info-border);color:var(--pill-info-fg);
+  font:500 9.5px/1.5 var(--label);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.pill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.act{border-color:var(--pill-act-border);color:var(--pill-act-fg)}
+.pill.warn{border-color:var(--warn);color:var(--warn)}
+.tl{display:inline-flex;align-items:center;gap:4px;color:var(--app-where);font:500 13px/1.4 var(--ui);background:none;border:0;padding:0;align-self:flex-start;cursor:pointer}
+.tl:hover{text-decoration:underline}
+.src{font:400 10.5px/1.5 var(--label);color:var(--app-faint);letter-spacing:.02em;overflow-wrap:anywhere}
+
+/* projects */
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:22px}
+.find{flex:1;min-width:200px;max-width:340px;display:flex;align-items:center;gap:8px;height:34px;padding:0 11px;border-radius:9px;border:1px solid var(--app-rule);background:var(--app-panel);color:var(--app-faint)}
+.find input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--app-ink);font:400 13px/1 var(--ui)}
+.find input::placeholder{color:var(--app-faint)}
+.pc .row1{display:flex;align-items:center;gap:11px}
+.mono{width:36px;height:36px;flex:none;border-radius:10px;background:var(--app-raised);border:1px solid var(--app-rule);display:flex;align-items:center;justify-content:center;font:600 12.5px/1 var(--ui);color:var(--app-where)}
+.pc .nm{font:600 16px/1.2 var(--ui);overflow-wrap:anywhere}
+.pc .st{color:var(--app-muted);font-size:13px;min-height:40px;margin:0}
+.pc .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--app-faint);font-size:12px}
+.pc .meta b{color:var(--app-ink);font-weight:600}
+.pc .foot{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--app-rule-soft)}
+.stale{color:var(--warn)}
+.empty{margin-top:16px;padding:22px;border:1px dashed var(--app-rule);border-radius:14px;color:var(--app-muted)}
+.empty b{color:var(--app-ink)}
+.empty a{color:var(--app-act);font-weight:600}
+
+/* project page */
+.back{display:inline-flex;align-items:center;gap:6px;color:var(--app-faint);font:500 12.5px/1 var(--ui);margin-top:26px}
+.back:hover{color:var(--app-ink)}
+.back svg{width:13px;height:13px}
+.ph{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-top:14px}
+.ph>div{min-width:0}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.list{list-style:none;margin:6px 0 0;padding:0}
+.list li{display:flex;gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid var(--app-rule-soft);font-size:13px}
+.list li:first-child{border-top:0}
+.list li>span:not(.r):not(.pill){min-width:0;overflow-wrap:anywhere}
+.list li.none{color:var(--app-muted)}
+.list li.task{align-items:center}
+.list li.task .pill{flex:none}
+.list .r{margin-left:auto;color:var(--app-faint);font:400 11px/1.4 var(--label);white-space:nowrap}
+
+/* settings */
+.say{display:flex;align-items:center;gap:8px;margin-top:auto;padding:7px 8px 7px 10px;border-radius:9px;background:var(--app-panel);border:1px solid var(--app-rule-soft);font-size:12.5px;color:var(--app-muted)}
+.say i{font-style:normal;font:500 9.5px/1 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint)}
+.say q{quotes:none;color:var(--app-ink);flex:1;min-width:0}
+.cp{width:26px;height:26px;flex:none;border-radius:7px;border:1px solid var(--app-rule);background:transparent;color:var(--app-muted);display:inline-flex;align-items:center;justify-content:center}
+.cp:hover{color:var(--app-ink);border-color:var(--app-where)}
+.cp svg{width:13px;height:13px}
+.sk h3{font:600 14px/1.3 var(--ui);margin:0}
+.sk p{margin:0;color:var(--app-muted);font-size:13px}
+.grp{margin-top:26px}
+.saved{margin:0;color:var(--app-ink);font:400 13px/1.55 var(--ui);white-space:pre-wrap;overflow-wrap:anywhere}
+.saved.none{color:var(--app-muted)}
+.more{display:none;color:var(--app-muted);font-size:13px;margin:0}
+.card.open .more{display:block}
+.card.open .first{display:none}
+.more .saved+.lab{margin-top:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:13px}
+.kv dt{color:var(--app-faint)}
+.kv dd{margin:0;color:var(--app-ink);min-width:0;overflow-wrap:anywhere}
+.cardhead{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.cardhead h2{margin:0}
+
+/* plugin page in a frame */
+.framewrap{height:100vh;display:flex;flex-direction:column}
+html[data-layout="top"] .framewrap{height:calc(100vh - 72px);margin-top:12px}
+.framewrap iframe{flex:1;width:100%;border:0;background:var(--warm-975)}
+.prebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 16px 10px;padding:11px 12px 11px 14px;border-radius:12px;border:1px solid var(--pill-act-border);background:var(--app-surface);box-shadow:var(--elev)}
+.prebar>svg{width:18px;height:18px;color:var(--app-act)}
+.prebar div{flex:1;min-width:min(220px,100%)}
+.prebar b{display:block;font:600 14px/1.35 var(--ui)}
+.prebar small{color:var(--app-muted);font-size:12.5px}
+.framewrap.pre iframe{filter:grayscale(1) opacity(.5);pointer-events:none}
+.framewrap:fullscreen{height:100vh;margin:0;position:relative;background:#000}
+.framewrap:fullscreen .prebar{display:none}
+.fsexit{position:absolute;top:12px;right:12px;z-index:2}
+.fsexit[hidden]{display:none}
+.prebar.on>svg{display:none}
+.prebar .seg{max-width:100%}
+.prebar .seg button{height:30px;padding:0 13px;font-size:12.5px;white-space:nowrap}
+html[data-layout="side"] .prebar{margin-top:12px}
+
+/* ---------- shared with you: the side menu section and the top menu's "Shared" list ---------- */
+.cl-h{margin:6px 10px 4px;font:600 10.5px/1.2 var(--ui);letter-spacing:.06em;text-transform:uppercase;color:var(--app-muted);
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-co{display:flex;align-items:center;gap:8px;margin:2px 10px 8px;font:600 13px/1.3 var(--ui);color:var(--app-ink);min-width:0}
+.cl-co .mono{width:22px;height:22px;border-radius:6px;border:0;display:grid;place-items:center;font:700 10px/1 var(--ui);
+ background:var(--pill-act-border);color:var(--app-ink)}
+.cl-co .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.nl.sub{padding-left:30px}
+.nl.sub span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+html[data-rail="closed"] .rail .cl-h{display:none}
+html[data-rail="closed"] .rail .cl-co{justify-content:center;margin:2px 0 8px}
+html[data-rail="closed"] .rail .cl-co .nm{display:none}
+.shared-top{position:relative;display:flex}
+.shared-pop{position:absolute;z-index:40;top:calc(100% + 8px);right:0;width:max-content;min-width:200px;max-width:min(260px,86vw);
+ display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:12px;border:1px solid var(--app-rule);background:var(--app-surface);box-shadow:var(--elev)}
+.shared-pop .cl-h{margin-top:2px}
+.shared-pop .nl{width:100%}
+.shared-pop .cl-co ~ .cl-co{margin-top:8px}
+.shared-top>.nl[aria-current="page"]{background:var(--app-where-wash);border-color:var(--pill-info-border);color:var(--app-ink)}
+/* The Shared button follows the top menu's data-fit steps above (2026-12-11). */
+.prebar .who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.prebar .chip{font:600 11.5px/1 var(--ui);padding:4px 8px;border-radius:999px;border:1px solid var(--pill-act-border);color:var(--app-act);white-space:nowrap}
+
+.toast{position:fixed;z-index:60;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;padding:10px 14px;border-radius:10px;background:var(--app-raised);border:1px solid var(--app-rule);
+  box-shadow:var(--elev);font-size:12.5px;max-width:min(92vw,460px);transition:.2s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.newver{position:fixed;z-index:70;left:50%;top:14px;transform:translate(-50%,-12px);opacity:0;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:10px;
+  background:var(--app-raised);border:1px solid var(--app-where);box-shadow:var(--elev);font-size:13px;color:var(--app-ink);max-width:min(92vw,520px);transition:.2s}
+.newver.on{opacity:1;transform:translate(-50%,0)}
+footer{margin-top:56px;padding-top:14px;border-top:1px solid var(--app-rule-soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+/* ---------- the post window over the Marketing calendar (app-v1 section 15, overlay glass) ----------
+   One material in both looks, so the window carries its own ink and never the --app-* colours. */
+.pv{--overlay-fill:linear-gradient(180deg,rgba(30,46,78,.58),rgba(14,24,44,.52));--overlay-blur:blur(28px) saturate(170%);
+  --overlay-edge:rgba(255,255,255,.14);--overlay-light:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 .5px rgba(255,255,255,.06);
+  --overlay-shadow:0 30px 80px -20px rgba(0,0,0,.65),0 8px 24px -8px rgba(0,0,0,.45);--overlay-radius-window:22px;
+  --overlay-scrim:rgba(4,8,15,.38);--overlay-scrim-blur:blur(6px);--viewer-scrim:rgba(4,8,15,.88);
+  --pv-ink:#edf1e9;--pv-muted:#c9d3e6;--pv-faint:#9aa9c3;--pv-where:#a5c2ff;--pv-ok:#9fd6bd;--pv-warn:#e9c58f;
+  --pv-left:calc(var(--rail-w) + 24px);--pv-top:0px;
+  position:fixed;inset:0;z-index:50;pointer-events:none;color-scheme:dark;color:var(--pv-ink);font:400 14px/1.5 var(--ui)}
+html[data-layout="top"] .pv{--pv-left:0px;--pv-top:72px}
+.pv-scrim{pointer-events:auto;position:absolute;top:var(--pv-top);left:var(--pv-left);right:0;bottom:0;background:var(--overlay-scrim);
+  -webkit-backdrop-filter:var(--overlay-scrim-blur);backdrop-filter:var(--overlay-scrim-blur);opacity:0;transition:opacity .18s cubic-bezier(.2,.7,.2,1)}
+.pv-win{pointer-events:auto;position:absolute;top:calc(var(--pv-top) + 28px);left:calc(var(--pv-left) + 18px);right:22px;bottom:22px;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:var(--overlay-radius-window);background:var(--overlay-fill);
+  -webkit-backdrop-filter:var(--overlay-blur);backdrop-filter:var(--overlay-blur);border:1px solid var(--overlay-edge);
+  box-shadow:var(--overlay-light),var(--overlay-shadow);opacity:0;transform:scale(.96);
+  transition:opacity .18s cubic-bezier(.2,.7,.2,1),transform .18s cubic-bezier(.2,.7,.2,1)}
+html[data-layout="top"] .pv-win{top:calc(var(--pv-top) + 12px)}
+.pv.on .pv-scrim,.pv.on .pv-win{opacity:1;transform:none}
+.pv.off .pv-scrim,.pv.off .pv-win{transition-duration:.12s}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pv-win{background:rgba(21,35,60,.96)}}
+@media (prefers-reduced-motion:reduce){.pv-win{transform:none!important}}
+.pv :focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+
+.pv-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:14px 16px 12px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+.pv-head{flex:0 0 auto;max-width:100%}
+.pv-kick{display:block;font:400 10px/1.3 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--pv-faint);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.pv-title{font-weight:600;font-size:17px;letter-spacing:-.02em;margin-top:5px;white-space:nowrap}
+.pv-tag{--stage:#9aa9c3;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;flex:none;
+  font:500 10.5px/1 var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--stage);
+  background:color-mix(in srgb,var(--stage) 12%,transparent);border:1px solid color-mix(in srgb,var(--stage) 45%,transparent)}
+.pv-tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--stage)}
+.pv-tag.none{color:var(--pv-faint);background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18)}
+.pv-tag.none::before{background:var(--pv-faint)}
+.pv-sp{flex:1}
+.pv-seg{display:inline-flex;flex:none;padding:3px;gap:2px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10)}
+.pv-seg button{border:0;background:transparent;color:var(--pv-muted);font:500 12.5px/1 var(--ui);padding:6px 11px;border-radius:8px;white-space:nowrap}
+.pv-seg button:hover{color:#fff;background:rgba(255,255,255,.06)}
+.pv-seg button[aria-pressed="true"]{background:rgba(165,194,255,.16);color:#fff;box-shadow:inset 0 0 0 1px rgba(165,194,255,.40)}
+.pv-ic{width:32px;height:32px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;padding:0;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:var(--pv-muted);font:400 15px/1 var(--ui)}
+.pv-ic:hover:not(:disabled){background:rgba(255,255,255,.12);color:#fff}
+.pv-ic:disabled{opacity:.35;cursor:default}
+
+.pv-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;padding:14px 20px}
+.pv-left{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center}
+.pv-stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+.pv-shot{position:relative;overflow:hidden;border-radius:14px;background:var(--viewer-scrim);width:60%;aspect-ratio:4/5;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 0 0 5px rgba(4,8,15,.55),0 18px 44px -12px rgba(0,0,0,.6)}
+.pv-shot.reel{border-radius:26px}
+.pv-media{display:block;width:100%;height:100%;object-fit:cover}
+.pv-shot.wide .pv-media{object-fit:contain}
+.pv-empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;
+  text-align:center;font-size:13px;color:var(--pv-faint);background:repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 10px,transparent 10px 20px)}
+.pv-empty b{color:var(--pv-muted);font-weight:500;font-size:14px}
+.pv-ov{position:absolute;inset:0;pointer-events:none;color:#fff;font:12px/1.35 var(--ui);text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pv-ovt{position:absolute;top:12px;left:14px;font-weight:700;font-size:15px}
+.pv-cap{position:absolute;left:12px;right:46px;bottom:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pv-cap i{font-style:normal;opacity:.7}
+.pv-bar{flex:none;width:320px;max-width:100%;margin-top:14px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.10)}
+.pv-track{position:relative;height:18px;cursor:pointer;touch-action:none}
+.pv-track::before{content:"";position:absolute;left:0;right:0;top:6px;height:6px;border-radius:6px;background:rgba(255,255,255,.14)}
+.pv-fill{position:absolute;left:0;top:6px;height:6px;width:0;border-radius:6px;background:var(--pv-where);pointer-events:none}
+.pv-knob{position:absolute;left:0;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#fff;pointer-events:none;
+  box-shadow:0 1px 4px rgba(0,0,0,.4),0 0 0 3px rgba(165,194,255,.25)}
+.pv-barrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;font:400 10.5px/1 var(--label);color:var(--pv-faint)}
+.pv-btns{display:flex;align-items:center;gap:4px}
+.pv-txt{border:0;background:transparent;color:var(--pv-muted);font:500 12px/1 var(--ui);padding:5px 7px;border-radius:7px}
+.pv-txt:hover{background:rgba(255,255,255,.08);color:#fff}
+.pv-mcount{font:400 10.5px/1 var(--label);color:var(--pv-faint)}
+
+.pv-words{min-width:0;min-height:0;display:flex;flex-direction:column}
+.pv-text{flex:1;min-height:120px;margin-top:8px;padding:14px 15px;resize:none;border-radius:16px;background:rgba(4,8,15,.22);
+  border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);color:var(--pv-ink);font:13.5px/1.55 var(--ui);outline:none}
+.pv-text::placeholder{color:var(--pv-faint)}
+.pv-text:focus{border-color:rgba(165,194,255,.5);box-shadow:0 0 0 3px rgba(165,194,255,.14)}
+.pv-text[readonly]{color:var(--pv-muted);cursor:default}
+.pv-lock{margin-top:8px;font-size:12.5px;color:var(--pv-warn)}
+.pv-foot{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-top:10px;color:var(--pv-muted);font-size:12.5px}
+.pv-saved{color:var(--pv-ok);font-weight:500}
+.pv-saved.bad{color:var(--pv-warn);font-weight:400}
+.pv-saved:empty{display:none}
+.pv-sched{margin-top:6px;font-size:12px;color:var(--pv-faint)}
+.pv-place{font:400 10.5px/1.4 var(--label);color:var(--pv-faint);margin-top:4px;word-break:break-all}
+.pv-hint{flex:none;padding:10px 22px 14px;font-size:12px;color:var(--pv-faint);border-top:1px solid rgba(255,255,255,.08)}
+@media (max-width:860px){.pv-body{grid-template-columns:1fr;overflow:auto}.pv-left{min-height:60vh}.pv-top{flex-wrap:wrap}}
+
+/* Drafts waiting for approval (draft-previewer 2026-12-08) */
+.nl .drn{margin-left:auto;min-width:19px;height:18px;padding:0 6px;border-radius:999px;font:600 10.5px/18px var(--ui);font-style:normal;text-align:center;
+  color:var(--app-ground,#060b16);background:var(--app-act)}
+html[data-mode="light"] .nl .drn{color:#fff}
+.drtools{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.drgrid{grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:18px}
+.drcard{padding:0;overflow:hidden;gap:0}
+.drth{position:relative;aspect-ratio:4/5;background:var(--app-panel) center/cover no-repeat;overflow:hidden}
+.drth video{width:100%;height:100%;object-fit:cover;display:block}
+.drkind{position:absolute;left:10px;top:10px;font:500 9.5px/1 var(--label);letter-spacing:.12em;text-transform:uppercase;padding:5px 8px;border-radius:999px;background:rgba(4,8,15,.62);color:#fff}
+.drplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.drplay .i{width:44px;height:44px;padding:12px;border-radius:50%;background:rgba(4,8,15,.55);border:1px solid rgba(255,255,255,.35);color:#fff}
+.drpage{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--app-faint);padding:18px;text-align:center}
+.drpage .i{width:34px;height:34px}
+.drpage small{font:400 11px/1.4 var(--label);overflow-wrap:anywhere}
+.drgone{position:absolute;left:10px;right:10px;bottom:10px;font-size:12px;color:var(--warn)}
+.drcb{padding:11px 13px 13px}
+.drct{font-weight:600;font-size:13.5px;line-height:1.3;overflow-wrap:anywhere}
+.drmeta{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:12px;color:var(--app-faint)}
+.drmeta .pill{margin-left:auto}
+.pill.drtag.draft{border-color:var(--pill-act-border);color:var(--pill-act-fg)}
+.pill.drtag.not-approved,.pill.drtag.not-picked,.pill.drtag.done,.pill.drtag.sent{border-color:var(--app-rule);color:var(--app-faint)}
+.dw .dwtag{--stage:#b9e84b;color:#b9e84b;background:rgba(185,232,75,.10);border:1px solid rgba(185,232,75,.40)}
+.dw .dwtag.approved{--stage:#a5c2ff;color:#a5c2ff;background:rgba(165,194,255,.10);border-color:rgba(165,194,255,.40)}
+.dw .dwtag.not-approved,.dw .dwtag.not-picked,.dw .dwtag.done,.dw .dwtag.sent{--stage:#9aa9c3;color:#9aa9c3;background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.18)}
+.dwcount{font:400 11px/1 var(--label);color:var(--pv-faint);white-space:nowrap}
+.dwbody{grid-template-columns:minmax(0,1fr) 300px}
+.dwstage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.dwmedia{display:block;max-width:100%;max-height:calc(100% - 8px);min-height:0;border-radius:14px;object-fit:contain;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 18px 44px -12px rgba(0,0,0,.7);background:var(--viewer-scrim)}
+.dwstrip{display:flex;gap:6px;flex:none}
+.dwpick{min-width:30px;height:28px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:var(--pv-muted);font:500 12px/1 var(--ui)}
+.dwpick[aria-pressed="true"]{background:rgba(165,194,255,.16);color:#fff;border-color:rgba(165,194,255,.45)}
+.dwinfo{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+.dwbox{padding:13px 14px;border-radius:14px;background:rgba(4,8,15,.22);border:1px solid rgba(255,255,255,.10)}
+.dwbox .lab{color:var(--pv-faint);margin-bottom:5px}
+.dwv{color:var(--pv-ink);font-size:13px;overflow-wrap:anywhere}
+.dwdone{flex:none;height:32px;padding:0 14px;border-radius:999px;font:600 12.5px/1 var(--label);cursor:pointer;
+  color:#b9e84b;background:rgba(185,232,75,.10);border:1px solid rgba(185,232,75,.55)}
+.dwdone:hover:not(:disabled){background:rgba(185,232,75,.20);color:#d4f58a}
+.dwdone:disabled{opacity:.5;cursor:default}
+.dwdone[hidden]{display:none}
+.dwhint{padding:10px 22px 14px;font-size:12px;color:var(--pv-faint);border-top:1px solid rgba(255,255,255,.08)}
+.drbar .drbar-t{color:var(--app-act)}
+.drbar .drbar-n{font:400 11px/1 var(--label);color:var(--app-faint);white-space:nowrap}
+.drbar .ghost{min-width:32px;justify-content:center}
+.drbar .ghost:disabled{opacity:.35}
+@media (max-width:820px){.dwbody{grid-template-columns:1fr}.dwinfo{max-height:30vh}}
+
+/* ---------- project page: overview, next move, getting started (2026-12-09) ---------- */
+.card.ov{border-radius:16px;background:radial-gradient(120% 90% at 100% 0%,var(--app-where-wash),transparent 60%),radial-gradient(80% 70% at 0% 100%,rgba(185,232,75,.10),transparent 60%),var(--app-surface)}
+.ovp{font:italic 500 25px/1.25 var(--moment);letter-spacing:-.01em;margin:0;color:var(--app-ink);overflow-wrap:anywhere}
+.ovl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13.5px}
+.ovl dt{font:500 10px/1.9 var(--label);letter-spacing:.12em;text-transform:uppercase;color:var(--app-faint)}
+.ovl dd{margin:0;color:var(--app-muted);overflow-wrap:anywhere}
+.card.nx{border:1.5px solid transparent;background:linear-gradient(var(--app-surface),var(--app-surface)) padding-box,linear-gradient(135deg,var(--app-act),var(--app-where)) border-box}
+.nextbtn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;font:600 13px/1 var(--ui);color:var(--app-ink);text-decoration:none;cursor:pointer;
+  border:1.5px solid transparent;background:linear-gradient(var(--app-raised),var(--app-raised)) padding-box,linear-gradient(135deg,var(--app-act),var(--app-where)) border-box;box-shadow:0 4px 14px -6px rgba(47,91,183,.45)}
+.nextbtn:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
+.gsl{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:13.5px}
+.gsl b{font-weight:600}
+.gsl span{color:var(--app-muted)}
+.card.ov,.card.nx,.card.gs{grid-column:1/-1}
+/* Light mode keeps the lime half of the next-move edge, as approved on 2026-12-09. */
+html[data-mode="light"] .card.nx{background:linear-gradient(var(--app-surface),var(--app-surface)) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
+html[data-mode="light"] .nextbtn{background:linear-gradient(#f6fbe9,#f6fbe9) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box}
+
+/* drafts-popover 2026-12-09: a page draft in the popover */
+#dw .dwpage{display:block;width:100%;height:min(72vh,900px);border:0;border-radius:10px;background:#fff}
+
+/* drafts-modal 2026-12-09: email and text drafts, the closed note, the chip */
+#dw.dwtx .pv-win{left:max(calc(var(--pv-left) + 18px),calc(50% - 250px));right:max(22px,calc(50% - 250px))}
+#dw.dwlv .dwbody{grid-template-columns:1fr}
+#dw.dwlv .dwinfo{display:none}
+#dw .dwlive{height:min(74vh,920px)}
+#dw .dwstage:has(.dwlive){justify-content:flex-start;align-items:stretch}
+.dwclosed{align-self:stretch;padding:9px 12px;border-radius:10px;font-size:12.5px;color:#fde68a;background:rgba(253,230,138,.08);border:1px solid rgba(253,230,138,.30)}
+.dwhint b{color:var(--pv-ink);font-weight:600}
+.dwchip{position:fixed;right:18px;bottom:18px;z-index:60;display:inline-flex;align-items:center;gap:2px;height:40px;padding:0 16px;border-radius:999px;
+  border:1px solid rgba(185,232,75,.45);background:#15233c;color:#fff;font:500 13px/1 var(--ui);cursor:pointer;box-shadow:0 10px 28px -8px rgba(0,0,0,.45)}
+.dwchip b{font-weight:600;color:#b9e84b}
+.dwchip:hover{background:#1c2e4d}
+.dwchip-up{font-size:10px;opacity:.7;margin-left:6px}
+html[data-mode="light"] .dwchip{background:#ffffff;color:#15233c;border-color:#9cc93a}
+html[data-mode="light"] .dwchip b{color:#4d7a12}
+
+/* page-drafts-wide 2026-12-12: a page draft (a call prep sheet, a post board) takes the whole window.
+   Its info column is gone; only a note, when it has one, sits under the page. */
+#dw.dwwide .dwbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+#dw.dwwide .dwinfo:empty{display:none}
+#dw.dwwide .dwpage{height:min(78vh,1100px)}
+
+/* drafts-narrow 2026-12-10: the drafts window stacks its info column under the media when the
+   window itself is narrow (a container query, since the pane can be wide while the window is not),
+   and a photo or video draft uses the full pane width in a narrow pane, over the side menu. */
+#dw .pv-win{container-type:inline-size}
+@media (max-width:1100px){#dw:has(.dwmedia) .pv-win{left:18px}}
+@container (max-width:840px){#dw .dwbody{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#dw .dwinfo{max-height:30vh}}
+
+/* drafts-buttons 2026-12-11: nothing clickable in the drafts window is pill-shaped (app-v1.md § 5.1).
+   Done is an action button: navy fill, blue border, blue check, radius 8px. The window is always dark,
+   so the dark action values are written here, not the light-mode tokens. The ‹ › – ✕ controls are
+   quiet ghosts (rounded rectangles), and the floating "drafts waiting" chip is a rectangle with a
+   blue border instead of a lime pill. */
+#dw .dwdone{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 11px;border-radius:8px;
+  font:500 12.5px/1 var(--ui);color:#e3ebff;background:linear-gradient(180deg,#15253f,#101c31);border:1px solid #33497a;white-space:nowrap}
+#dw .dwdone::before{content:"";width:9px;height:5px;margin:-3px 1px 0 1px;border-left:1.8px solid #a5c2ff;border-bottom:1.8px solid #a5c2ff;transform:rotate(-45deg)}
+#dw .dwdone:hover:not(:disabled){color:#fff;background:linear-gradient(180deg,#1a2d4c,#13213a);border-color:#a5c2ff}
+#dw .dwdone:focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+#dw .pv-ic{width:30px;height:30px;border-radius:8px}
+.dwchip{border-radius:10px;border-color:#33497a}
+.dwchip:hover{border-color:#a5c2ff}
+html[data-mode="light"] .dwchip{border-color:#c1cbdc}
+html[data-mode="light"] .dwchip:hover{border-color:#2f5bb7}
+
+/* (drafts-done-steady 2026-12-11) Drafts window header: one row, title cut short with an ellipsis,
+   buttons in one group pinned right so Done stays put whatever the draft. Phones: buttons get their own row. */
+#dw .pv-top{flex-wrap:nowrap}
+#dw .pv-head{flex:0 1 auto;min-width:0}
+#dw .pv-kick{max-width:100%}
+#dw .pv-title{overflow:hidden;text-overflow:ellipsis}
+#dw .dwctl{display:flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+@media (max-width:600px){#dw .pv-top{flex-wrap:wrap}#dw .pv-head{flex-basis:100%}#dw .dwctl{width:100%;justify-content:flex-end}}
+/* Same fix, outer box: size the drafts window to the full window width, so a scrollbar on the page
+   behind it (some projects have one, some not) no longer narrows it by 15px and shifts Done. */
+#dw.pv{right:auto;width:100vw}
+
+/* ---------- a locked add-on: its sample dimmed under a sales card (free-home-first-view 2026-12-11) ----------
+   Light look: frosted light glass. Dark look: the app's overlay glass (app-v1 section 15). */
+.framewrap{position:relative}
+.framewrap.sold iframe{filter:saturate(.35) opacity(.5)}
+.dimfade{position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--ground) 35%,transparent) 45%,color-mix(in srgb,var(--ground) 75%,transparent) 100%)}
+.sell{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-46%);width:min(760px,calc(100% - 32px));max-height:calc(100% - 40px);overflow:auto;
+  display:flex;flex-direction:column;gap:14px;padding:28px 30px;border-radius:22px;color:var(--app-ink);
+  background:linear-gradient(180deg,rgba(255,255,255,.66),rgba(255,255,255,.52));-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 24px 60px -20px rgba(11,20,37,.35)}
+html[data-mode="dark"] .sell{background:linear-gradient(180deg,rgba(30,46,78,.72),rgba(14,24,44,.66));-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);
+  border-color:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 80px -20px rgba(0,0,0,.65)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.sell{background:var(--app-surface)}}
+.sell .k{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint)}
+.sell h2{font:italic 500 30px/1.16 var(--moment);letter-spacing:-.01em;margin:0}
+.sell .sl{margin:0;font-size:14.5px;line-height:1.55;color:var(--app-muted);max-width:62ch}
+.sell .seg{align-self:flex-start}
+.sell .seg button{height:30px;padding:0 14px;font-size:12.5px}
+.sell h3{font:500 10px/1.4 var(--label);letter-spacing:.14em;text-transform:uppercase;color:var(--app-faint);margin:0 0 8px}
+.sell ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.sell li{position:relative;padding-left:22px;font-size:13.5px;line-height:1.45;color:var(--app-muted)}
+.sell li b{color:var(--app-ink);font-weight:600}
+.sell li::before{content:"";position:absolute;left:2px;top:6px;width:9px;height:5px;border-left:1.8px solid var(--app-where);border-bottom:1.8px solid var(--app-where);transform:rotate(-45deg)}
+.sell .works{font:500 10px/1.5 var(--label);letter-spacing:.1em;text-transform:uppercase;color:var(--app-faint)}
+.sell .sellsamp{display:flex}
+.sell .foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0;padding:0;border:0}
+.sell .yes{font-size:12.5px;color:var(--app-muted)}
+.sell .go{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;font:600 12.5px/1 var(--ui);color:var(--app-ink);cursor:pointer;
+  border:1.5px solid transparent;background:linear-gradient(#f6fbe9,#f6fbe9) padding-box,linear-gradient(135deg,#9cc93a,var(--app-where)) border-box;box-shadow:0 4px 14px -6px rgba(47,91,183,.45)}
+html[data-mode="dark"] .sell .go{background:linear-gradient(#15233c,#15233c) padding-box,linear-gradient(135deg,#b9e84b,#a5c2ff) border-box}
+.sell .go svg{width:13px;height:13px}
+/* Back to the card after using the sample in place */
+.sell .go:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
+/* Narrow pane: the card sits at the bottom so the sample's own tabs stay in sight above it. */
+@media (max-width:700px){.sell{padding:20px;top:auto;bottom:12px;transform:translateX(-50%);max-height:calc(100% - 150px)}.sell h2{font-size:24px}}
+
+/* ---------- the Guides window (2026-12-11): overlay glass (app-v1 section 15) with the guides page framed ---------- */
+.gw{position:fixed;inset:0;z-index:55}
+.gw-scrim{position:absolute;inset:0;background:rgba(4,8,15,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:0;transition:opacity .18s cubic-bezier(.2,.7,.2,1)}
+.gw-win{position:absolute;left:50%;top:50%;width:min(1000px,calc(100% - 32px));height:min(86vh,900px);transform:translate(-50%,-50%) scale(.96);opacity:0;
+  display:flex;flex-direction:column;overflow:hidden;border-radius:22px;color:#edf1e9;
+  background:linear-gradient(180deg,rgba(30,46,78,.58),rgba(14,24,44,.52));-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 30px 80px -20px rgba(0,0,0,.65),0 8px 24px -8px rgba(0,0,0,.45);
+  transition:opacity .18s cubic-bezier(.2,.7,.2,1),transform .18s cubic-bezier(.2,.7,.2,1)}
+.gw.on .gw-scrim,.gw.on .gw-win{opacity:1}
+.gw.on .gw-win{transform:translate(-50%,-50%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.gw-win{background:rgba(21,35,60,.96)}}
+.gw-top{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+.gw-top b{font-weight:600;font-size:16px;letter-spacing:-.01em}
+.gw-sp{flex:1}
+.gw .btn{color:#e3ebff;background:linear-gradient(180deg,#15253f,#101c31);border-color:#33497a}
+.gw .btn svg{color:#a5c2ff}
+.gw .btn:hover{border-color:#a5c2ff}
+.gw-x{width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:#c9d3e6;font:400 14px/1 var(--ui);cursor:pointer}
+.gw-x:hover{background:rgba(255,255,255,.12);color:#fff}
+.gw :focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+.gw-body{flex:1;min-height:0;background:#0b1425}
+.gw-body iframe{display:block;width:100%;height:100%;border:0}
+@media (max-width:700px){.gw-win{width:calc(100% - 16px);height:calc(100% - 24px);border-radius:16px}}
+@media (prefers-reduced-motion:reduce){.gw-win{transition:opacity .18s}.gw .gw-win{transform:translate(-50%,-50%)}}
+
+/* zoom-viewer 2026-12-11: a picture or page draft over the whole window, with zoom and drag.
+   Always dark, like the drafts window. Buttons are rounded rectangles (app-v1.md § 5.1). */
+.zv{position:fixed;inset:0;z-index:80;background:rgba(4,8,15,.97);color-scheme:dark;color:#edf1e9;font:400 14px/1.5 var(--ui);overflow:hidden}
+.zv[hidden]{display:none}
+.zv-stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+.zv-stage.grab{cursor:grabbing}
+.zv-img{position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
+.zv.page .zv-stage{top:62px;cursor:default;touch-action:auto}
+.zv-page{position:absolute;left:0;top:0;border:0;background:#fff;transform-origin:0 0}
+.zv-title{position:absolute;top:22px;left:20px;right:420px;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
+.zv-bar{position:absolute;top:12px;right:12px;display:flex;align-items:center;gap:2px;padding:4px;border-radius:10px;
+  background:rgba(21,35,60,.9);border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 28px -8px rgba(0,0,0,.6)}
+.zv-b,.zv-t,.zv-pct{height:32px;border:0;border-radius:8px;background:transparent;color:#c9d3e6;font:500 13px/1 var(--ui);padding:0 10px;white-space:nowrap}
+.zv-b{width:32px;padding:0;font-size:17px}
+.zv-pct{min-width:60px;font-variant-numeric:tabular-nums}
+.zv-b:hover,.zv-t:hover,.zv-pct:hover{background:rgba(255,255,255,.10);color:#fff}
+.zv :focus-visible{outline:2px solid #c2d5ff;outline-offset:2px}
+.zv-hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:calc(100% - 28px);padding:6px 12px;border-radius:8px;
+  font-size:12px;color:#9aa9c3;background:rgba(21,35,60,.8);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.zv.page .zv-hint{display:none}
+.pv-media.zoomable,.dwmedia.zoomable{cursor:zoom-in}
+
+/* ---------- What you can click (app-v1.md section 5.3, ENG129, 2026-12-20) ----------
+   Do: buttons and small controls are raised (solid fill, lit top edge, darker bottom edge, soft
+   drop) and lift 1px on hover. Go: where you are is flat, a faint tint and a blue bar, never a
+   border, glow or shadow. Read: pills stay exactly as they were. Sizes, spacing and radii stay the
+   home's own; only the surface of each control changes. Token values copy tokens.css v3.4. */
+:root{--btn-raise-bg:linear-gradient(180deg,#22365a,#182a47);--btn-raise-edge:#3a5480;--btn-raise-foot:#2c4166;
+  --btn-raise-top:rgba(255,255,255,.14);--btn-raise-drop:0 1px 2px rgba(0,0,0,.35),0 6px 14px -6px rgba(0,0,0,.6);
+  --btn-raise-drop-sm:0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.55);--app-sel-wash:rgba(165,194,255,.06)}
+html[data-mode="light"]{--btn-raise-bg:linear-gradient(180deg,#ffffff,#f3f6fb);--btn-raise-edge:#c1cbdc;--btn-raise-foot:#b3bfd3;
+  --btn-raise-top:rgba(255,255,255,1);--btn-raise-drop:0 1px 2px rgba(11,20,37,.10),0 5px 12px -6px rgba(11,20,37,.24);
+  --btn-raise-drop-sm:0 1px 2px rgba(11,20,37,.08),0 4px 10px -5px rgba(11,20,37,.20);--app-sel-wash:rgba(47,91,183,.05)}
+
+/* Do: the action button, and the small controls (the quiet button, copy, the menu fold) */
+.btn,.ghost,.cp,.railbtn{background:var(--btn-raise-bg);border:1px solid var(--btn-raise-edge);border-bottom-color:var(--btn-raise-foot);
+  box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop);transition:transform .12s,box-shadow .12s,border-color .12s}
+.ghost,.cp,.railbtn{color:var(--app-ink);box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop-sm)}
+.ghost svg,.cp svg,.railbtn svg{color:var(--app-muted)}
+.btn:hover,.ghost:hover,.cp:hover,.railbtn:hover{transform:translateY(-1px);background:var(--btn-raise-bg);color:var(--app-ink);border-color:var(--app-where)}
+.btn:hover{color:var(--btn-action-fg);box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop)}
+.btn:active,.ghost:active,.cp:active,.railbtn:active{transform:none;box-shadow:inset 0 1px 0 var(--btn-raise-top)}
+.btn:disabled,.ghost:disabled{transform:none;box-shadow:none;cursor:default}
+
+/* Go: where you are, flat. No capsule border on any selected menu row. */
+.nl[aria-current="page"],.shared-top>.nl[aria-current="page"]{border-color:transparent;color:var(--app-ink)}
+/* Side menu, open or folded to icons, and the rows in the top menu's Shared list:
+   a faint tint and a 3px blue bar at the left. */
+.rail .nl[aria-current="page"],.shared-pop .nl[aria-current="page"]{background:var(--app-sel-wash)}
+.rail .nl[aria-current="page"]::before,.shared-pop .nl[aria-current="page"]::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--app-where)}
+.rail .nl[aria-current="page"]:not(.off)>svg.i:first-child,.shared-pop .nl[aria-current="page"]>svg.i:first-child{color:var(--app-where)}
+/* Top menu, and the Shared button on it: a 2px blue line under the page you are on. */
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl),.shared-top>.nl[aria-current="page"]{background:transparent}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl)::after,.shared-top>.nl[aria-current="page"]::after{content:"";position:absolute;left:9px;right:9px;bottom:2px;height:2px;border-radius:2px;background:var(--app-where)}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl):not(.off)>svg.i:first-child{color:var(--app-where)}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl):hover{background:var(--app-where-wash)}
+/* A locked add-on you are on keeps its quieter grey line, and its grey icon. */
+.nl.off[aria-current="page"]{background:transparent;box-shadow:none}
+.rail .nl.off[aria-current="page"]::before,.topbar .nl.off[aria-current="page"]:not(.shared-pop .nl)::after{background:var(--app-rule)}
+.rail .nl.off[aria-current="page"]{background:transparent}
+
+/* The always-dark windows (posts, drafts, guides): their controls lift too, with the dark values,
+   and their small round icon buttons become rounded rectangles. */
+.pv-ic,.gw-x,.gw .btn,#dw .dwdone{background:linear-gradient(180deg,#22365a,#182a47);border:1px solid #3a5480;border-bottom-color:#2c4166;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.55);transition:transform .12s}
+.pv-ic{border-radius:8px}
+.pv-ic:hover:not(:disabled),.gw-x:hover,.gw .btn:hover,#dw .dwdone:hover:not(:disabled){transform:translateY(-1px);background:linear-gradient(180deg,#22365a,#182a47);border-color:#a5c2ff;color:#fff}
+.pv-ic:disabled,#dw .dwdone:disabled{box-shadow:none}
+/* Go inside those windows: a pressed view or a picked photo is a tint and a 2px blue line, no ring. */
+.pv-seg button[aria-pressed="true"],.dwpick[aria-pressed="true"]{background:rgba(165,194,255,.10);color:#fff;border-color:transparent;box-shadow:inset 0 -2px 0 #a5c2ff}
+/* The floating "drafts waiting" chip is a button: raised. */
+.dwchip{background:linear-gradient(180deg,#22365a,#182a47);border-bottom-color:#2c4166;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.6)}
+html[data-mode="light"] .dwchip{background:linear-gradient(180deg,#ffffff,#f3f6fb);border-bottom-color:#b3bfd3;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(11,20,37,.10),0 8px 18px -8px rgba(11,20,37,.35)}

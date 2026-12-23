@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "addons": [
+    {
+      "id": "construction",
+      "name": "Moxley for Construction",
+      "label": "Construction",
+      "icon": "hard-hat",
+      "plugin": "moxley-for-construction@praxis-construction",
+      "marker": "job.json",
+      "product_page": "https://www.moxleyai.com/construction",
+      "sample": "samples/construction/index.html",
+      "sample_pages": null,
+      "bridge": {
+        "script": "hooks/dashboard_context.py",
+        "args": [
+          "address",
+          "{business_folder}"
+        ]
+      }
+    },
+    {
+      "id": "marketing",
+      "name": "Moxley for Marketing",
+      "label": "Marketing",
+      "icon": "megaphone",
+      "plugin": "moxley-marketing@praxis-construction",
+      "marker": null,
+      "product_page": "https://www.moxleyai.com/marketing",
+      "sample": "samples/marketing/builder.html",
+      "samples": [
+        {
+          "id": "builder",
+          "label": "Home builder",
+          "file": "samples/marketing/builder.html"
+        },
+        {
+          "id": "masonry",
+          "label": "Masonry contractor",
+          "file": "samples/marketing/masonry.html"
+        }
+      ],
+      "sample_pages": [
+        "overview",
+        "calendar",
+        "linkedin",
+        "files"
+      ]
+    },
+    {
+      "id": "training",
+      "name": "Moxley Training",
+      "label": "Training",
+      "icon": "graduation-cap",
+      "plugin": "moxley-training@praxis-construction",
+      "marker": null,
+      "product_page": null,
+      "sample": "samples/training/index.html",
+      "sample_pages": null,
+      "one_page": true,
+      "bridge": {
+        "script": "home/train_home.py",
+        "args": [
+          "address",
+          "{business_folder}"
+        ]
+      }
+    }
+  ]
+}

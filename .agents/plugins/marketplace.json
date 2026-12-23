@@ -1,7 +1,7 @@
 {
   "name": "praxis-plugins",
   "interface": {
-    "displayName": "Merlin, by Praxis"
+    "displayName": "Moxley, formerly Merlin, by Praxis"
   },
   "plugins": [
     {
@@ -9,6 +9,30 @@
       "source": {
         "source": "local",
         "path": "./plugins/merlin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "moxley",
+      "source": {
+        "source": "local",
+        "path": "./plugins/moxley"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "moxley-connect",
+      "source": {
+        "source": "local",
+        "path": "./plugins/moxley-connect"
       },
       "policy": {
         "installation": "AVAILABLE",

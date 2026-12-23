@@ -1,0 +1,8 @@
+{
+  "_doc": "Every hash the built-in layouts have shipped with, from the merlin release tags in the public praxis-plugins repository (forms.normal_text, then SHA-256). Versions with no tag are missing, so the list can be incomplete. Regenerate when a layout changes.",
+  "layouts": {
+    "email-template": [
+      "0a9e57496c9a88fa2166904cfa70b9384a639e3c1c57d0529176159a1d47ad8a"
+    ]
+  }
+}

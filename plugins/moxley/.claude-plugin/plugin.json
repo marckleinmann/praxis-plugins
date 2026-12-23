@@ -1,0 +1,16 @@
+{
+  "name": "moxley",
+  "version": "1.8.0",
+  "description": "Moxley. The core: your business folder, the always-on rules, setup, tasks, sessions, meetings, email drafts and writing in your own voice.",
+  "author": {
+    "name": "Moxley"
+  },
+  "userConfig": {
+    "data_dir": {
+      "type": "directory",
+      "title": "Your business folder",
+      "description": "Leave this blank. Moxley uses the business folder you choose when you run /moxley:setup. Fill it only with a full path, such as ~/Dropbox/Acme or G:\\My Drive\\Acme.",
+      "required": false
+    }
+  }
+}
