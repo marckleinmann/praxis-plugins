@@ -19,7 +19,7 @@ html[data-mode="light"]{color-scheme:light;--warm-975:#f2f5fa;
   --app-where:#2f5bb7;--app-act:#2f5bb7;--app-where-wash:rgba(47,91,183,.08);
   --btn-action-bg:#ffffff;--btn-action-border:#c1cbdc;--btn-action-fg:#0b1425;
   --pill-act-border:rgba(47,91,183,.40);--pill-act-fg:#2f5bb7;--pill-info-border:rgba(47,91,183,.32);--pill-info-fg:#2f5bb7;
-  --warn:#9a6214;--ground:#f2f5fa;--dot:rgb(47,74,124);--dot-o:.17;
+  --warn:#8A5A1A;--ground:#f2f5fa;--dot:#374762;--dot-o:.16;
   --focus:2px solid #2f5bb7;--elev:0 12px 32px rgba(11,20,37,.12)}
 html[data-rail="open"]{--rail-w:204px}
 *{box-sizing:border-box}
@@ -106,6 +106,17 @@ html[data-layout="top"] .rail{display:none}
 .topbar[data-fit="compact"] .nl.gd .ext,.topbar[data-fit="icons"] .nl.gd .ext,
 .topbar[data-fit="compact"] .nl[data-nav]:not([aria-current]) .lk,.topbar[data-fit="icons"] .nl[data-nav] .lk{display:none}
 .topbar[data-fit="icons"] .logo img{height:22px}
+/* "tight" (2026-12-20, ENG132): every button is its icon at 30px with no gap; the page you are on keeps
+   only its underline. Past that the bar scrolls inside itself, so the look toggle and Settings are
+   never off the page. Six add-on tabs need it below about 470px. */
+.topbar[data-fit~="tight"]{gap:0;padding-left:8px;padding-right:6px}
+.topbar[data-fit~="tight"] .logo{margin-right:4px}
+.topbar[data-fit~="tight"] .logo img{height:20px}
+.topbar[data-fit~="tight"] .nl,.topbar[data-fit~="tight"] .nl[aria-current="page"]{padding:0;width:30px;justify-content:center;gap:0}
+.topbar[data-fit~="tight"] .nl span,.topbar[data-fit~="tight"] .nl .ext,.topbar[data-fit~="tight"] .nl .lk{display:none}
+.topbar[data-fit~="tight"] .nl[aria-current="page"]::after{left:6px;right:6px}
+.topbar[data-fit~="scroll"]{overflow-x:auto;scrollbar-width:none}
+.topbar[data-fit~="scroll"]::-webkit-scrollbar{display:none}
 
 /* ---------- page ---------- */
 main{position:relative;z-index:1}
@@ -497,7 +508,6 @@ html[data-mode="dark"] .sell{background:linear-gradient(180deg,rgba(30,46,78,.72
 html[data-mode="dark"] .sell .go{background:linear-gradient(#15233c,#15233c) padding-box,linear-gradient(135deg,#b9e84b,#a5c2ff) border-box}
 .sell .go svg{width:13px;height:13px}
 /* Back to the card after using the sample in place */
-.sellback{position:absolute;z-index:3;top:12px;right:16px}
 .sell .go:hover{box-shadow:0 6px 20px -6px rgba(47,91,183,.6)}
 /* Narrow pane: the card sits at the bottom so the sample's own tabs stay in sight above it. */
 @media (max-width:700px){.sell{padding:20px;top:auto;bottom:12px;transform:translateX(-50%);max-height:calc(100% - 150px)}.sell h2{font-size:24px}}
@@ -549,3 +559,55 @@ html[data-mode="dark"] .sell .go{background:linear-gradient(#15233c,#15233c) pad
   font-size:12px;color:#9aa9c3;background:rgba(21,35,60,.8);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .zv.page .zv-hint{display:none}
 .pv-media.zoomable,.dwmedia.zoomable{cursor:zoom-in}
+
+/* ---------- What you can click (app-v1.md section 5.3, ENG129, 2026-12-20) ----------
+   Do: buttons and small controls are raised (solid fill, lit top edge, darker bottom edge, soft
+   drop) and lift 1px on hover. Go: where you are is flat, a faint tint and a blue bar, never a
+   border, glow or shadow. Read: pills stay exactly as they were. Sizes, spacing and radii stay the
+   home's own; only the surface of each control changes. Token values copy tokens.css v3.4. */
+:root{--btn-raise-bg:linear-gradient(180deg,#22365a,#182a47);--btn-raise-edge:#3a5480;--btn-raise-foot:#2c4166;
+  --btn-raise-top:rgba(255,255,255,.14);--btn-raise-drop:0 1px 2px rgba(0,0,0,.35),0 6px 14px -6px rgba(0,0,0,.6);
+  --btn-raise-drop-sm:0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.55);--app-sel-wash:rgba(165,194,255,.06)}
+html[data-mode="light"]{--btn-raise-bg:linear-gradient(180deg,#ffffff,#f3f6fb);--btn-raise-edge:#c1cbdc;--btn-raise-foot:#b3bfd3;
+  --btn-raise-top:rgba(255,255,255,1);--btn-raise-drop:0 1px 2px rgba(11,20,37,.10),0 5px 12px -6px rgba(11,20,37,.24);
+  --btn-raise-drop-sm:0 1px 2px rgba(11,20,37,.08),0 4px 10px -5px rgba(11,20,37,.20);--app-sel-wash:rgba(47,91,183,.05)}
+
+/* Do: the action button, and the small controls (the quiet button, copy, the menu fold) */
+.btn,.ghost,.cp,.railbtn{background:var(--btn-raise-bg);border:1px solid var(--btn-raise-edge);border-bottom-color:var(--btn-raise-foot);
+  box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop);transition:transform .12s,box-shadow .12s,border-color .12s}
+.ghost,.cp,.railbtn{color:var(--app-ink);box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop-sm)}
+.ghost svg,.cp svg,.railbtn svg{color:var(--app-muted)}
+.btn:hover,.ghost:hover,.cp:hover,.railbtn:hover{transform:translateY(-1px);background:var(--btn-raise-bg);color:var(--app-ink);border-color:var(--app-where)}
+.btn:hover{color:var(--btn-action-fg);box-shadow:inset 0 1px 0 var(--btn-raise-top),var(--btn-raise-drop)}
+.btn:active,.ghost:active,.cp:active,.railbtn:active{transform:none;box-shadow:inset 0 1px 0 var(--btn-raise-top)}
+.btn:disabled,.ghost:disabled{transform:none;box-shadow:none;cursor:default}
+
+/* Go: where you are, flat. No capsule border on any selected menu row. */
+.nl[aria-current="page"],.shared-top>.nl[aria-current="page"]{border-color:transparent;color:var(--app-ink)}
+/* Side menu, open or folded to icons, and the rows in the top menu's Shared list:
+   a faint tint and a 3px blue bar at the left. */
+.rail .nl[aria-current="page"],.shared-pop .nl[aria-current="page"]{background:var(--app-sel-wash)}
+.rail .nl[aria-current="page"]::before,.shared-pop .nl[aria-current="page"]::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--app-where)}
+.rail .nl[aria-current="page"]:not(.off)>svg.i:first-child,.shared-pop .nl[aria-current="page"]>svg.i:first-child{color:var(--app-where)}
+/* Top menu, and the Shared button on it: a 2px blue line under the page you are on. */
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl),.shared-top>.nl[aria-current="page"]{background:transparent}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl)::after,.shared-top>.nl[aria-current="page"]::after{content:"";position:absolute;left:9px;right:9px;bottom:2px;height:2px;border-radius:2px;background:var(--app-where)}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl):not(.off)>svg.i:first-child{color:var(--app-where)}
+.topbar .nl[aria-current="page"]:not(.shared-pop .nl):hover{background:var(--app-where-wash)}
+/* A locked add-on you are on keeps its quieter grey line, and its grey icon. */
+.nl.off[aria-current="page"]{background:transparent;box-shadow:none}
+.rail .nl.off[aria-current="page"]::before,.topbar .nl.off[aria-current="page"]:not(.shared-pop .nl)::after{background:var(--app-rule)}
+.rail .nl.off[aria-current="page"]{background:transparent}
+
+/* The always-dark windows (posts, drafts, guides): their controls lift too, with the dark values,
+   and their small round icon buttons become rounded rectangles. */
+.pv-ic,.gw-x,.gw .btn,#dw .dwdone{background:linear-gradient(180deg,#22365a,#182a47);border:1px solid #3a5480;border-bottom-color:#2c4166;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.55);transition:transform .12s}
+.pv-ic{border-radius:8px}
+.pv-ic:hover:not(:disabled),.gw-x:hover,.gw .btn:hover,#dw .dwdone:hover:not(:disabled){transform:translateY(-1px);background:linear-gradient(180deg,#22365a,#182a47);border-color:#a5c2ff;color:#fff}
+.pv-ic:disabled,#dw .dwdone:disabled{box-shadow:none}
+/* Go inside those windows: a pressed view or a picked photo is a tint and a 2px blue line, no ring. */
+.pv-seg button[aria-pressed="true"],.dwpick[aria-pressed="true"]{background:rgba(165,194,255,.10);color:#fff;border-color:transparent;box-shadow:inset 0 -2px 0 #a5c2ff}
+/* The floating "drafts waiting" chip is a button: raised. */
+.dwchip{background:linear-gradient(180deg,#22365a,#182a47);border-bottom-color:#2c4166;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.35),0 10px 24px -8px rgba(0,0,0,.6)}
+html[data-mode="light"] .dwchip{background:linear-gradient(180deg,#ffffff,#f3f6fb);border-bottom-color:#b3bfd3;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(11,20,37,.10),0 8px 18px -8px rgba(11,20,37,.35)}

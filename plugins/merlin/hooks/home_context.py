@@ -11,8 +11,8 @@ folder holding job.json, which the home shows as a plain project card), it:
   1. registers the business folder with the home server (an id made from the secret in
      ~/.merlin/home/secret, recorded in ~/.merlin/home/folders.json);
   2. makes sure the one home server per computer is running (skills/home/home_serve.py),
-     started detached with no output of its own held open; a server of another version is
-     stopped by its own process number and a new one started;
+     started detached with no output of its own held open; an older server is stopped by its
+     own process number and a new one started (server_stays says which one is older);
   3. prints one JSON line telling Claude to open the home in the browser pane before
      answering: on Projects for the business or HQ folder, on the project's own page for a
      project folder.
@@ -162,6 +162,15 @@ def addons_file():
     return os.path.join(home_skill_dir(), "addons", "addons.json")
 
 
+def which_core():
+    """lib/which_core.py: which core speaks. Loaded by its path, as serve_mod() is."""
+    if "which" not in _MODS:
+        spec = importlib.util.spec_from_file_location("merlin_which_core", os.path.join(plugin_dir(), "lib", "which_core.py"))
+        _MODS["which"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_MODS["which"])
+    return _MODS["which"]
+
+
 def pointer_file():
     return os.path.join(os.path.expanduser("~"), ".merlin", "instance.json")
 
@@ -212,12 +221,22 @@ def clean_name(s):
 
 def configured_folder():
     """The business folder as the start-up hook finds it: the plugin option when it is a full
-    path, else data_root in ~/.merlin/instance.json. None when neither names one."""
+    path, else (in the new core) the old core's setting that it kept, else data_root in
+    ~/.merlin/instance.json. None when none names one."""
     opt = (os.environ.get(OPTION_VAR) or "").strip()
     if opt and not opt.startswith("${"):
         p = os.path.expanduser(opt)
         if os.path.isabs(p):
             return p
+    wc = which_core()
+    if wc.own_name(plugin_dir()) == wc.NEW_CORE:
+        try:
+            with open(os.path.join(os.path.dirname(pointer_file()), wc.SAVED_OPTION), encoding="utf-8") as fh:
+                kept = fh.read().strip()
+            if kept:
+                return kept
+        except (OSError, ValueError):
+            pass
     ptr = read_json(pointer_file())
     v = ptr.get("data_root") if isinstance(ptr, dict) else None
     return v if isinstance(v, str) and v.strip() else None
@@ -577,8 +596,22 @@ def stop_pid(pid):
         return False
 
 
+def server_stays(hs, info, version):
+    """True when a running server of ours is kept, false when this core puts its own in its place. Decided on
+    the core and the version it names. One that names neither is old. The new core's stays, whichever core
+    asks, so two chats never take turns replacing it. Of the same core the higher version stays. Only when core
+    and version are the same too does the code decide, as for a copy somebody is working on."""
+    mine, core = hs.own_core(), (info.get("core"), info.get("core_version"))
+    if None in core or mine is None:
+        return mine is None and info.get("version") == version
+    if core[0] != mine[0]:
+        return core[0] == which_core().NEW_CORE
+    theirs, own = hs.version_key(core[1]), hs.version_key(mine[1])
+    return theirs > own or (theirs == own and info.get("version") == version)
+
+
 def ensure_server(secret, budget, start_wait):
-    """(port, outcome) of a running home server of this version that proved it holds this
+    """(port, outcome) of a running home server that stays (server_stays) and proved it holds this
     account's home secret, or (None, outcome). A port held by anything else is passed over and
     never stopped, whatever it answers."""
     hs = serve_mod()
@@ -597,7 +630,7 @@ def ensure_server(secret, budget, start_wait):
         st, info = hs.probe(port, secret, timeout=max(0.05, min(0.25, left)))
         if st == "other":
             continue
-        if st == "ours" and info.get("version") == version:
+        if st == "ours" and server_stays(hs, info, version):
             return port, "up"
         if starts >= MAX_STARTS:
             return None, "start_cap"
@@ -961,6 +994,9 @@ def command_main(args):
         if len(rest) != 1 or not rest[0].strip():
             raise Refusal(usage)
         folder = real(os.path.expanduser(rest[0]))
+        if which_core().speaks(plugin_dir(), folder) == "no":
+            print(which_core().QUIET_LINE, file=sys.stderr)
+            return 2
         if mode == "address":
             print(address_cmd(folder, page))
         else:

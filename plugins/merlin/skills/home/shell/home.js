@@ -227,6 +227,12 @@
   var H = document.documentElement;
   var SITE = 'https://www.praxisatwork.com/';
   var GUIDES = SITE + 'guides';
+  /* Both addresses of the site, for the checks: the older one forwards to the newer one. The older one is
+     in two parts because the rename script changes it wherever it stands whole. */
+  var SITE_HOSTS = ['www.praxisatwork' + '.com', 'www.moxleyai.com'];
+  function onSite(u) {
+    return typeof u === 'string' && SITE_HOSTS.some(function (h) { return u.indexOf('https://' + h + '/') === 0; });
+  }
   var STALE_DAYS = 30;
   var FIRST_ROWS = 3;
   var FIRST_TASKS = 4;
@@ -292,7 +298,7 @@
   /* The sales card over a locked add-on's sample (free-home-first-view, 2026-12-11). The words were
      approved on 2026-12-11 after a builder and a trade contractor review. Every line names
      something the add-on does today; nothing here promises what is coming. An add-on with "audiences" gets a
-     switch, one set of lines and one landing page each. A url must start with SITE. */
+     switch, one set of lines and one landing page each. A url must pass onSite. */
   var SELL = {
     construction: {
       kicker: 'Merlin for Construction · add-on',
@@ -341,8 +347,7 @@
         ['Tests with drawings', 'Questions with the drawing right in them.'],
         ['Daily check-ins', 'A short check-in each day.'],
         ['Recurring cards', 'Cards like OSHA, and which ones are coming due.'],
-        ['Live scores', 'Every trainee\u2019s scores on one page.']],
-      tryit: true
+        ['Live scores', 'Every trainee\u2019s scores on one page.']]
     }
   };
 
@@ -471,7 +476,7 @@
   }
 
   function openAddress(u) {
-    if (typeof u !== 'string' || u.indexOf(SITE) !== 0) return;
+    if (!onSite(u)) return;
     act('open_url', { url: u });
   }
 
@@ -1612,7 +1617,7 @@
 
   /* ---------------------------------------------------------------- the sales card */
 
-  var sellState = { addon: null, aud: null, trying: false };
+  var sellState = { addon: null, aud: null };
 
   function sellWords(a) {
     var w = SELL[a.id];
@@ -1624,7 +1629,6 @@
 
   function drawSell(a) {
     var box = $('#sell');
-    if (sellState.trying) { sellState.trying = false; $('#sellBack').hidden = true; }
     $('#dimfade').hidden = !a;
     box.hidden = !a;
     sellState.addon = a ? a.id : null;
@@ -1656,8 +1660,7 @@
     $('#sellWorks').textContent = w.works || '';
     $('#sellWorks').hidden = !w.works;
     $('#sellSamp').hidden = !$('#sellSamp').querySelector('button');
-    var url = typeof part.url === 'string' && part.url.indexOf(SITE) === 0 ? part.url :
-      (typeof w.url === 'string' && w.url.indexOf(SITE) === 0 ? w.url : null);
+    var url = onSite(part.url) ? part.url : (onSite(w.url) ? w.url : null);
     /* The landing page opens in the computer's own browser through the server (openAddress), the
        route the Guides window's "Open in tab" takes. The Claude pane loads a new-tab link or a
        window.open in the home's own tab, so the home would be gone (click test, 2026-12-11). */
@@ -1665,24 +1668,6 @@
     go.hidden = !url;
     go.dataset.url = url || '';
     $('#sellGo span').textContent = part.go || w.go || '';
-    $('#sellTry').hidden = !(w.tryit && a.samples && a.samples.length);
-  }
-
-  /* "Open the sample training app": the card and the dimming step aside and the sample works in
-     place, clickable; "Show what it does" brings the card back. Leaving the page puts it back. */
-  function sellTry(on) {
-    var a = addonById(sellState.addon);
-    if (!a) return;
-    var f = $('#framewrap iframe');
-    sellState.trying = !!on;
-    $('#sell').hidden = !!on;
-    $('#dimfade').hidden = !!on;
-    $('#framewrap').classList.toggle('sold', !on);
-    $('#framewrap').classList.toggle('pre', !on);
-    $('#sellBack').hidden = !on;
-    if (f) {
-      if (on) { f.removeAttribute('inert'); f.tabIndex = 0; } else { f.setAttribute('inert', ''); f.tabIndex = -1; }
-    }
   }
 
   /* ---------------------------------------------------------------- the Guides window */
@@ -1723,7 +1708,7 @@
      word), "compact" (only the page you are on keeps its word), "icons" (no words, smaller logo).
      It replaced the fixed 620px and 780px rules, which left Guides half off the edge of a
      640px pane (free-home-first-view, 2026-12-11). */
-  var FITS = ['full', 'compact', 'icons'];
+  var FITS = ['full', 'compact', 'icons', 'tight'];
 
   function fitBar() {
     var bar = $('.topbar');
@@ -1732,6 +1717,8 @@
       bar.setAttribute('data-fit', FITS[i]);
       if (bar.scrollWidth <= bar.clientWidth + 1) return;
     }
+    /* Still too wide: the tight form, scrolling inside the bar (ENG132, 2026-12-20). */
+    bar.setAttribute('data-fit', 'tight scroll');
   }
 
   /* ---------------------------------------------------------------- the post window (section 12) */
@@ -3559,8 +3546,6 @@
     });
     $('#preGo').addEventListener('click', function () { openAddress(this.dataset.url); });
     $('#sellGo').addEventListener('click', function () { openAddress(this.dataset.url); });
-    $('#sellTry').addEventListener('click', function () { sellTry(true); });
-    $('#sellBack').addEventListener('click', function () { sellTry(false); });
     $('#sellAud').addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b) return;

@@ -8,7 +8,8 @@
 # prints one only when a pane was dropped while the chat was off screen. No Python, or any
 # failure: print nothing and exit 0, so a chat or a message always goes through.
 #
-# Uses bash builtins only, so it also behaves with an empty PATH.
+# Uses bash builtins only, so it also behaves with an empty PATH. The one exception is a Mac whose
+# python3 is Apple's: stand_in below asks where Apple's developer tools are.
 
 set -u
 
@@ -30,6 +31,14 @@ esac
 INPUT=""
 if [ ! -t 0 ]; then IFS= read -r -d '' -t 2 INPUT 2>/dev/null || true; fi
 
+# Which core speaks, before anything is started: session-start.sh holds the rule. Only the core that
+# speaks runs these hooks. A core that cannot tell runs none of them either: they start the home and write.
+if [ -f "$HERE/session-start.sh" ]; then
+  . "$HERE/session-start.sh"
+  which_core "$HERE/.." "$INPUT"
+  [ "$SPEAKS" = "yes" ] || exit 0
+fi
+
 # On Windows (Git Bash reports msys or MINGW) python3 can be the Microsoft Store stub, so
 # the Python launcher is tried first there.
 WIN=0
@@ -41,12 +50,29 @@ else
   CANDIDATES="python3: python:"
 fi
 
+# On a Mac, /usr/bin/python3 is there even when nothing is installed. It stands in for Apple's
+# developer tools, and running it without those tools opens Apple's install window. So a program in
+# /usr/bin is looked up in the tools folder first, and never run to find out. `xcode-select -p` only
+# prints that folder and opens nothing. The same check as stand_in in skills/setup/scripts/setup.sh;
+# this copy sits in both start-up hooks and a test holds the two the same. It starts no program
+# unless the name leads to /usr/bin on a Mac.
+stand_in() { # $1: a program name. True when the name leads only to Apple's stand-in.
+  local p tools
+  case "${OSTYPE:-}" in darwin*) ;; *) return 1 ;; esac
+  p=$(command -v "$1" 2>/dev/null)
+  case "$p" in /usr/bin/*) ;; *) return 1 ;; esac
+  tools=$(xcode-select -p 2>/dev/null) || return 0
+  [ -n "$tools" ] && [ -x "$tools/usr/bin/$1" ] && return 1
+  return 0
+}
+
 PY=""
 PYARG=""
 for c in $CANDIDATES; do
   exe="${c%%:*}"
   arg="${c#*:}"
   command -v "$exe" >/dev/null 2>&1 || continue
+  stand_in "$exe" && continue
   if [ -n "$arg" ]; then
     "$exe" "$arg" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 || continue
   else

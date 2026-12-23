@@ -302,8 +302,9 @@ POST_ID = re.compile(r"\A[a-z0-9][a-z0-9-]{0,159}\Z")
 POST_BODY_MAX = 32 * 1024
 ENTRY_ID = re.compile(r"\A[0-9a-f]{12}\Z")
 
-SITE = "https://www.praxisatwork.com/"
-SITE_HOST = "www.praxisatwork.com"
+# The site under both of its addresses: the older one forwards to the newer one. The older one is in two parts
+# because the rename script changes it wherever it stands whole.
+SITE_HOSTS = ("www.praxisatwork" + ".com", "www.moxleyai.com")
 
 DEFAULT_SETTINGS = {"menu": "top", "look": "light"}  # light until the person picks dark (2026-12-11)
 MENUS = ("top", "side")
@@ -331,7 +332,7 @@ TYPES = {
 # Praxis guides (the Guides window, 2026-12-11), and never framed by a page of another origin.
 HOME_CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; media-src 'self'; font-src 'self' data:; connect-src 'self'; "
-            "frame-src 'self' http://127.0.0.1:* https://www.praxisatwork.com; frame-ancestors 'self'; "
+            "frame-src 'self' http://127.0.0.1:* " + " ".join("https://" + h for h in SITE_HOSTS) + "; frame-ancestors 'self'; "
             "base-uri 'none'; form-action 'none'")
 # A sample page runs its own scripts, inline ones included, and loads only its own files. It is
 # not sandboxed: a sandboxed page has no origin of its own, so the home's look message, aimed
@@ -663,7 +664,9 @@ def probe(port, secret, timeout=0.25):
                 want = probe_proof(secret, value, port, pid, version)
                 if (want and isinstance(proof, str)
                         and hmac.compare_digest(proof.encode("utf-8", "replace"), want.encode("ascii"))):
-                    return "ours", {"name": NAME, "version": version, "pid": pid, "port": port}
+                    ours = {"name": NAME, "version": version, "pid": pid, "port": port}
+                    ours.update((k, info[k]) for k in ("core", "core_version") if isinstance(info.get(k), str))
+                    return "ours", ours
         return "other", None
     except (OSError, ValueError, http.client.HTTPException):
         return "other", None
@@ -824,9 +827,8 @@ def open_folder(path):
 
 
 def site_url_ok(url):
-    """True only for an https address on www.praxisatwork.com: no user info, no port, nothing
-    else."""
-    if not isinstance(url, str) or not url.startswith(SITE) or len(url) > 2000:
+    """True only for an https address on one of SITE_HOSTS: no user info, no port, nothing else."""
+    if not isinstance(url, str) or not url.startswith(tuple("https://%s/" % h for h in SITE_HOSTS)) or len(url) > 2000:
         return False
     if any(ord(c) < 33 or ord(c) == 127 or c in '"<>\\`' for c in url):
         return False
@@ -835,7 +837,7 @@ def site_url_ok(url):
         port = u.port
     except ValueError:
         return False
-    return (u.scheme == "https" and u.netloc == SITE_HOST and u.hostname == SITE_HOST
+    return (u.scheme == "https" and u.netloc in SITE_HOSTS and u.hostname == u.netloc
             and port is None and u.username is None and u.password is None)
 
 
@@ -927,7 +929,9 @@ RENDER_MARK = "<!-- generated-by: draft-email -->"   # send-email's render-email
 _RENDER_BODY = re.compile(r"<body\b[^>]*>(.*)</body>", re.DOTALL | re.IGNORECASE)
 _RENDER_ACTIVE = re.compile(r"<\s*(?:script|iframe|object|embed|form|meta|base|link)\b|<[^>]*[\s/\"']on[a-z]+\s*=|=\s*[\"']?\s*javascript:", re.IGNORECASE)
 _RENDER_IMG = re.compile(r'(<img\b[^>]*?\ssrc=")([^"]*)(")', re.IGNORECASE)
-_ICON_URL = re.compile(r"\Ahttps://www\.praxisatwork\.com/email/icons/(v[0-9]{1,3})/([a-z0-9-]{1,40})\.png\Z")
+# Saved drafts hold either address: new ones https://www.moxleyai.com/. The older one is in two parts because the
+# rename script changes it wherever it stands whole.
+_ICON_URL = re.compile(r"\Ahttps://www\.(?:praxisatwork" + r"|moxleyai)\.com/email/icons/(v[0-9]{1,3})/([a-z0-9-]{1,40})\.png\Z")
 ICON_VERSION = "v1"                   # the icon set an [icon:name] line in a draft means
 
 
@@ -1625,6 +1629,10 @@ class Handler(BaseHTTPRequestHandler):
             proof = probe_proof(read_secret(), value, port, pid, self.server.version)
             if proof:  # only to a caller that sent a fresh value in its fixed form
                 info.update({"version": self.server.version, "pid": pid, "port": port, "proof": proof})
+                # Which core's server this is, and its version: home_context.py decides by these which
+                # server stays. One whose plugin folder is gone says neither, and so counts as old.
+                if self.server.core and os.path.isfile(os.path.abspath(__file__)):
+                    info.update(zip(("core", "core_version"), self.server.core))
             return self.answer(200, json.dumps(info).encode("utf-8"), "application/json; charset=utf-8")
         segs = raw.split("/", 3)
         if len(segs) < 4 or segs[0] != "" or segs[1] != "h":
@@ -2202,6 +2210,7 @@ class Server(ThreadingHTTPServer):
 
     def setup_parts(self, addons_path=None):
         self.version = own_version()
+        self.core = own_core()
         self.addons_path = addons_path
         self.bridge = BridgeCache()
         self.settings_lock = threading.Lock()
@@ -2238,6 +2247,13 @@ def plugin_version():
         return v if isinstance(v, str) and re.fullmatch(r"[0-9A-Za-z.+-]{1,40}", v) else "source"
     except (OSError, ValueError, AttributeError, TypeError):
         return "source"
+
+
+def own_core():
+    """(name, version) of the core this file sits in, from its manifest, or None in the source folder."""
+    m = read_json(os.path.join(os.sep.join(here_parts()[:-3]), ".claude-plugin", "plugin.json"))
+    m = m if isinstance(m, dict) else {}
+    return (m["name"], m["version"]) if isinstance(m.get("name"), str) and isinstance(m.get("version"), str) else None
 
 
 def home_log(step, out, port, **more):

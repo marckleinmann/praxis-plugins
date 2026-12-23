@@ -5,7 +5,8 @@
     python3 plugin_scope.py --project FOLDER [--plugin merlin-marketing] [--home HOME] --yes
 
 Finds the plugin's full installed name (`<plugin>@<marketplace>`) in
-HOME/.claude/plugins/installed_plugins.json, then plans two changes to Claude's settings:
+HOME/.claude/plugins/installed_plugins.json, under the name given or, when that one is not
+installed, under its other name (each add-on is getting a new one), then plans two changes to Claude's settings:
 
 1. FOLDER/.claude/settings.json: `enabledPlugins` gets `"<full name>": true`, so chats opened
    on that project folder load the plugin.
@@ -36,8 +37,19 @@ import safe_files  # noqa: E402  (the plugin's lib folder: saving and deleting w
 BACKUP_SUFFIX = '.bak-merlin-scope'
 
 
+# The two names our plugins start with, in a form the rename script leaves alone.
+OLD, NEW = 'merlin-', 'moxley-'
+
+
 class Refusal(Exception):
     pass
+
+
+def other_name(plugin):
+    for a, b in ((OLD, NEW), (NEW, OLD)):
+        if plugin.startswith(a):
+            return b + plugin[len(a):]
+    return None
 
 
 def emit(obj, code=0):
@@ -136,7 +148,7 @@ def backup(path):
 
 
 def run(home, project, plugin, yes):
-    name = installed_name(home, plugin)
+    name = installed_name(home, plugin) or installed_name(home, other_name(plugin))
     if name is None:
         return emit({'status': 'not-installed', 'plugin': plugin,
                      'message': '%s is not installed on this computer. Nothing to change.' % plugin})

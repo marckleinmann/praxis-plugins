@@ -14,7 +14,7 @@ the plan and writes nothing. With --yes, for each name in starter_names.py, in t
 
 The words are the Starter layout's in project-setup/SKILL.md. The Marketing brief and next move
 depend on whether the Merlin Marketing add-on is installed (a name in
-~/.claude/plugins/installed_plugins.json starting with `merlin-marketing@`).
+~/.claude/plugins/installed_plugins.json starting with `merlin-marketing@`, or with its other name).
 
 It refuses unless the --where JSON says `"access": true`: Merlin cannot work in these folders until
 a chat on one of them can reach the whole business folder. A JSON without that key refuses too.
@@ -79,7 +79,8 @@ def marketing_installed():
     except (OSError, ValueError):
         return False
     plugins = data.get('plugins') if isinstance(data, dict) else None
-    return isinstance(plugins, dict) and any(str(k).startswith('merlin-marketing@') for k in plugins)
+    names = ('merlin-marketing', 'moxley-marketing')     # its two names while the product changes its name
+    return isinstance(plugins, dict) and any(str(k).split('@', 1)[0] in names for k in plugins)
 
 
 def brief(name, today, mk):

@@ -55,7 +55,10 @@ Construction projects are folders holding job.json, found by a file check: the b
 folder's subfolders down to 3 levels (a job.json at <business>/a/b/c/job.json is the deepest
 found), hidden folders, links and the HQ skipped, no search inside a folder already found,
 at most 200, inside a time limit. A folder named starter-kits, starter-kit, starter kits or
-starter kit (any case) is never searched: it holds copies of jobs, not live ones. Two found
+starter kit (any case) is never searched: it holds copies of jobs, not live ones. A folder
+whose name starts with an underscore (_Archive, _old) is never searched, the same as in the
+construction add-on's own list. A folder that holds its own Merlin HQ is another business,
+such as one shared into this folder, and is never searched either. Two found
 folders are the same job when their job.json give the same job_name (else the folder name)
 and the same address, compared without case and with runs of spaces made one. That job is
 listed once: the folder that is a listed project, else the one fewest levels down, else the
@@ -803,7 +806,9 @@ def media_limit(name):
     return MEDIA_VIDEO_LIMIT if os.path.splitext(name)[1].lower() in MEDIA_VIDEO_TYPES else MEDIA_LIMIT
 MEDIA_RULES_MAX = 20
 FIELD_APP = 'https://fieldapp.praxisatwork.com/'
-FIELD_APP_HOST = 'fieldapp.praxisatwork.com'
+# Stored links hold either address: the field app moves to https://fieldapp.moxleyai.com/ and the older one keeps
+# answering. The older one is in two parts because the rename script changes it wherever it stands whole.
+FIELD_APP_HOSTS = ('fieldapp.' + 'praxisatwork' + '.com', 'fieldapp.moxleyai.com')
 _MINI_KEY_RE = re.compile(r'''^("[^"]*"|'[^']*'|[A-Za-z_][\w-]*)[ \t]*:(?:[ \t]+(.*))?$''')
 
 
@@ -923,8 +928,8 @@ def read_linked_folders(text):
 
 
 def field_app_url_ok(url):
-    """True only for an https address on fieldapp.praxisatwork.com: no user info, no port."""
-    if not isinstance(url, str) or not url.startswith(FIELD_APP) or len(url) > 2000:
+    """True only for an https address on one of FIELD_APP_HOSTS: no user info, no port."""
+    if not isinstance(url, str) or not url.startswith(tuple('https://%s/' % h for h in FIELD_APP_HOSTS)) or len(url) > 2000:
         return False
     if any(ord(c) < 33 or ord(c) == 127 or c in '"<>\\`' for c in url):
         return False
@@ -933,7 +938,7 @@ def field_app_url_ok(url):
         port = u.port
     except ValueError:
         return False
-    return (u.scheme == 'https' and u.netloc == FIELD_APP_HOST and u.hostname == FIELD_APP_HOST
+    return (u.scheme == 'https' and u.netloc in FIELD_APP_HOSTS and u.hostname == u.netloc
             and port is None and u.username is None and u.password is None)
 
 
@@ -1654,6 +1659,19 @@ def read_businesses(memory):
 
 # ------------------------------------------------------------------ plugins and add-ons
 
+# The two names of the core while the product changes its name, and so of its add-ons: <core>-marketing. Written
+# as a pair that the rename script leaves alone, because both cores have to know both.
+CORES = ('merlin', 'moxley')
+
+
+def twin_name(bare):
+    """The other name of one of our plugins (merlin-marketing and moxley-marketing), or None."""
+    for old, new in (CORES, CORES[::-1]):
+        if bare == old or bare.startswith(old + '-'):
+            return new + bare[len(old):]
+    return None
+
+
 def version_numbers(v):
     m = re.match(r'^\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?', str(v or ''))
     if not m:
@@ -1716,8 +1734,9 @@ def merlin_version(installed):
     pj = _read_json(os.path.join(plugin_root(), '.claude-plugin', 'plugin.json'))
     if isinstance(pj, dict) and pj.get('version'):
         return {'version': str(pj['version']), 'numbers': version_numbers(pj['version']), 'source': 'plugin'}
-    rows = [p for p in installed if p['name'].split('@', 1)[0] == 'merlin']
-    rows.sort(key=lambda p: p['numbers'] or [-1, -1, -1], reverse=True)
+    rows = [p for p in installed if p['name'].split('@', 1)[0] in CORES]
+    # the new core first, then the highest version
+    rows.sort(key=lambda p: (p['name'].split('@', 1)[0] == 'moxley', p['numbers'] or [-1, -1, -1]), reverse=True)
     if rows:
         return {'version': rows[0]['version'], 'numbers': rows[0]['numbers'], 'source': 'installed'}
     return None
@@ -1777,6 +1796,9 @@ def same_plugin_other_praxis_source(bare, installed):
 
 
 def addon_states(rows, installed, catalog):
+    """The add-on list's rows with what this computer has of each. An add-on counts under either of its names:
+    the one in the list first, the other one when the first is not here or switched off. "plugin" becomes the
+    full name of the copy found, because its card and its page are looked up by that name."""
     by = {p['name']: p for p in installed}
     out = []
     for r in rows:
@@ -1785,7 +1807,10 @@ def addon_states(rows, installed, catalog):
         bare = plugin.split('@', 1)[0]
         if p is None:
             p = same_plugin_other_praxis_source(bare, installed)
-        in_cat = plugin in catalog or bool(bare and bare in catalog)
+        other = same_plugin_other_praxis_source(twin_name(bare), installed)
+        if other is not None and (p is None or (other['enabled'] and not p['enabled'])):
+            p = other
+        in_cat = plugin in catalog or any(n and n in catalog for n in (bare, twin_name(bare)))
         if p is not None and p['enabled']:
             state = 'activated'
         elif p is None and in_cat:
@@ -1794,6 +1819,8 @@ def addon_states(rows, installed, catalog):
             state = 'not-activated'
         row = {k: r.get(k) for k in ('id', 'name', 'label', 'icon', 'plugin', 'marker', 'product_page', 'sample',
                                      'sample_pages')}
+        if p is not None:
+            row['plugin'] = p['name']
         row['samples'] = clean_samples(r.get('samples'))
         row.update({'state': state, 'installed': p is not None, 'enabled': bool(p and p['enabled']),
                     'in_catalog': in_cat, 'version': p['version'] if p else None,
@@ -1821,8 +1848,10 @@ def scan_jobs(business, skip=(), depth=JOB_SCAN_DEPTH, limit=JOB_SCAN_LIMIT, sec
                 names = sorted(os.listdir(d))
             except OSError:
                 continue
+            if d != business and holds_other_business(d, names):
+                continue
             for n in names:
-                if n.startswith('.') or is_starter_kit_dir(n):
+                if n.startswith('.') or is_set_aside_dir(n) or is_starter_kit_dir(n):
                     continue
                 c = os.path.join(d, n)
                 if os.path.islink(c) or not os.path.isdir(c) or _real(c) in skip:
@@ -1836,6 +1865,26 @@ def scan_jobs(business, skip=(), depth=JOB_SCAN_DEPTH, limit=JOB_SCAN_LIMIT, sec
                 nxt.append(c)
         level = nxt
     return out
+
+
+def is_set_aside_dir(name):
+    """True for a folder set aside by its name: one that starts with an underscore, such as
+    _Archive or _old. The construction add-on's own project list skips these too, so a job
+    inside one shows on neither page."""
+    return name.startswith('_')
+
+
+def holds_other_business(folder, names):
+    """True when FOLDER, one below the business folder, is another Merlin business: one of its
+    own folders (NAMES, its listing) is a Merlin HQ. Its jobs belong to that business, for
+    example a folder another person shares into this one, and are never listed here."""
+    for n in names:
+        if n.startswith('.'):
+            continue
+        m = os.path.join(folder, n, 'manifest.yaml')
+        if os.path.isfile(m) and has_hq_marker(m):
+            return True
+    return False
 
 
 def is_starter_kit_dir(name):

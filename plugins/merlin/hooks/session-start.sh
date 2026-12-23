@@ -22,9 +22,133 @@
 
 set -u
 
+# --- Which core speaks. Two cores can sit on one computer while the product changes its name: the old
+# one and the new one. Only one may print this note, run the home and write in ~/.merlin. The old core
+# never goes quiet. The new one is quiet while the old one is installed and switched on for this folder,
+# or sits in a watched folder (CLAUDE_CODE_PLUGIN_DIRS). When Claude's list of installed plugins is there
+# but cannot be read, the new core prints its note and writes nothing shared: two notes are better than
+# none. A list that is not there names no old core.
+#
+# home-start.sh reads this file for these functions, and stops at the line marked below. The same rule is
+# in lib/which_core.py and in the connect plugin. One table of cases holds the copies together
+# (build/tests/merlin-home/which-core-cases.json): a change here is a change there too.
+# Bash builtins only, and no program is started: it runs before every hook, also with no Python.
+#
+# The two names, in a form the rename script leaves alone: both cores have to know both.
+NEW_CORE="moxley"
+OLD_CORE="merlin"
+OLD_WORD="Mer""lin"
+
+TEXT=""
+slurp() { # $1 file: its text goes into TEXT. False when it is not there or cannot be read.
+  TEXT=""
+  [ -f "$1" ] && [ -r "$1" ] || return 1
+  IFS= read -r -d '' TEXT 2>/dev/null < "$1" || true
+  TEXT=${TEXT#$'\xef\xbb\xbf'}
+  return 0
+}
+
+CORE=""        # this plugin's own name, from its manifest. The source folder has none: that is the old core.
+SPEAKS="yes"   # yes, no (quiet), or unsure (prints, writes nothing shared)
+OLD_HERE=""    # set when the old core is installed or watched, switched on or not
+OLD_SYNCED=""  # set when a claude.ai account's copy of it is on record, which does not say that it loads
+which_core() { # $1 this plugin's folder, $2 the event JSON ("" for a command)
+  local LC_ALL=C project on for_user t d dirs src found rest entry local_set="" project_set="" user_set="" s='[[:space:]]*' sep=":"
+  local name_re="\"name\"$s:$s\"([^\"]*)\"" cwd_re="\"cwd\"$s:$s\"(([^\"\\]|\\\\.)*)\"" list_re="^$s\\{.*\"plugins\"$s:$s\\{.*\\}$s\$"
+  local dirs_re="\"CLAUDE_CODE_PLUGIN_DIRS\"$s:$s\"(([^\"\\]|\\\\.)*)\"" old_re="\"$OLD_CORE@(praxis-[^\"]*)\"$s:$s\\[$s\\{"
+  local part="[^\"{}]|\"([^\"\\]|\\\\.)*\""; local copy_re="^($part|\\{($part)*\\})*\\}" next_re="^$s,$s\\{" path_re="\"installPath\"$s:$s\"(([^\"\\]|\\\\.)*)\""
+  local scope_re="\"scope\"$s:$s\"(user|managed)\"" synced_re="\"name\"$s:$s\"$OLD_CORE\""
+  CORE=""; SPEAKS="yes"; OLD_HERE=""; OLD_SYNCED=""
+  slurp "$1/.claude-plugin/plugin.json" && [[ $TEXT =~ $name_re ]] && CORE=${BASH_REMATCH[1]}
+  [ "$CORE" = "$NEW_CORE" ] || return 0
+
+  project=${CLAUDE_PROJECT_DIR:-}
+  if [ -z "$project" ] && [[ $2 =~ $cwd_re ]]; then project=${BASH_REMATCH[1]//\\\\/\\}; fi
+  [ -n "$project" ] || project=${PWD:-}
+  slurp "$project/.claude/settings.local.json" && local_set=$TEXT
+  slurp "$project/.claude/settings.json" && project_set=$TEXT
+  slurp "$HOME/.claude/settings.json" && user_set=$TEXT
+
+  # A watched folder is a plugin folder itself. Claude loads it over any installed copy.
+  case "${OSTYPE:-}" in msys*|cygwin*|win32*|mingw*) sep=";" ;; esac
+  dirs=${CLAUDE_CODE_PLUGIN_DIRS:-}
+  for t in "$local_set" "$project_set" "$user_set"; do
+    [[ $t =~ $dirs_re ]] && dirs="$dirs$sep${BASH_REMATCH[1]//\\\\/\\}"
+  done
+  while [ -n "$dirs" ]; do
+    d=${dirs%%"$sep"*}
+    case "$dirs" in *"$sep"*) dirs=${dirs#*"$sep"} ;; *) dirs="" ;; esac
+    if [ -n "$d" ] && slurp "$d/.claude-plugin/plugin.json" && [[ $TEXT =~ $name_re ]] && [ "${BASH_REMATCH[1]}" = "$OLD_CORE" ]; then
+      OLD_HERE=1; SPEAKS="no"
+    fi
+  done
+
+  # Claude's own list: each source the old core is installed from, and whether that one is on here. The
+  # nearest settings file that names it decides, and with no line at all an install for the user is on.
+  # A copy whose folder is gone does not load, so it does not count. One that names no folder does.
+  if [ -e "$HOME/.claude/plugins/installed_plugins.json" ]; then
+    if slurp "$HOME/.claude/plugins/installed_plugins.json" && [[ $TEXT =~ $list_re ]]; then
+      rest=$TEXT
+      while [[ $rest =~ $old_re ]]; do
+        found=${BASH_REMATCH[0]}; src=${BASH_REMATCH[1]}
+        rest=${rest#*"$found"}
+        found=""; for_user=""
+        while [[ $rest =~ $copy_re ]]; do      # one copy at a time
+          entry=${BASH_REMATCH[0]}; rest=${rest#"$entry"}; d=""
+          [[ $entry =~ $path_re ]] && d=${BASH_REMATCH[1]//\\\\/\\}
+          if [ -z "$d" ] || [ -f "$d/.claude-plugin/plugin.json" ]; then
+            found=1
+            if [[ $entry =~ $scope_re ]] || [[ $entry != *'"scope"'* ]]; then for_user=1; fi
+          fi
+          [[ $rest =~ $next_re ]] || break
+          rest=${rest#"${BASH_REMATCH[0]}"}
+        done
+        [ -n "$found" ] || continue
+        OLD_HERE=1; on=""
+        for t in "$local_set" "$project_set" "$user_set"; do
+          if [[ $t =~ \"$OLD_CORE@$src\"$s:$s(true|false) ]]; then on=${BASH_REMATCH[1]}; break; fi
+        done
+        [ -z "$on" ] && [ -n "$for_user" ] && on="true"
+        [ "$on" = "true" ] && SPEAKS="no"
+      done
+    elif [ "$SPEAKS" = "yes" ]; then
+      SPEAKS="unsure"
+    fi
+  fi
+  for d in "$HOME"/.claude/plugins/synced/*/manifest.json; do
+    slurp "$d" && [[ $TEXT =~ $synced_re ]] && OLD_SYNCED=1
+  done
+  # In Codex, Claude's list says nothing about which core Codex runs.
+  case "$1" in "$HOME"/.codex/*) [ "$SPEAKS" = "no" ] && SPEAKS="unsure" ;; esac
+  return 0
+}
+
+# The new core's proof that it loaded, or that its rules skill answered, in one chat. The old core reads it
+# before it says that it may be removed. Written only while an old core is on this computer, and also by a
+# quiet new core: until the old one is gone it is always quiet, and the file is its own, not a shared one.
+prove() { # $1 loaded or answered, $2 the chat's session id
+  local id=$2 file="$HOME/.merlin/moxley-proof"
+  case "$id" in ""|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  [ "$SPEAKS" != "unsure" ] && [ -n "$OLD_HERE$OLD_SYNCED" ] && mkdir -p "$HOME/.merlin" 2>/dev/null || return 0
+  if slurp "$file" && [ "${#TEXT}" -gt 4000 ]; then printf '%s' "${TEXT: -2000}" 2>/dev/null > "$file"; fi
+  { printf '%s %s %s\n' "$1" "$id" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$file"; } 2>/dev/null
+  return 0
+}
+
+# home-start.sh wants only what stands above.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
+OWN="$(cd "$(dirname "$0")/.." && pwd)"
+# Two commands for the skills. "which": the one line a quiet core answers with, else nothing.
+# "answered": the rules skill ran in this chat.
+case "${1:-}" in
+  which) which_core "$OWN" ""; [ "$SPEAKS" = "no" ] && echo "$OLD_WORD still runs this computer."; exit 0 ;;
+  answered) which_core "$OWN" ""; [ "$CORE" = "$NEW_CORE" ] && prove answered "${CLAUDE_CODE_SESSION_ID:-}"; exit 0 ;;
+esac
+
 ROOT="${CLAUDE_PLUGIN_ROOT:-${PLUGIN_ROOT:-}}"
 if [ -z "$ROOT" ]; then
-  ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+  ROOT=$OWN
 fi
 OPTION="${CLAUDE_PLUGIN_OPTION_DATA_DIR:-}"
 POINTER_DIR="${HOME}/.merlin"
@@ -37,6 +161,14 @@ BUILD_MARKER='<!-- Generated by the plugin build.'
 # it, or a read that ran out of time, $PWD stands in; with neither, that line is left out.
 INPUT=""
 if [ ! -t 0 ]; then IFS= read -r -d '' -t 2 INPUT 2>/dev/null || true; fi
+
+# Before anything else: is this the core that speaks?
+which_core "$OWN" "$INPUT"
+if [ "$CORE" = "$NEW_CORE" ]; then
+  SESSION_RE='"session_id"[[:space:]]*:[[:space:]]*"([^"]*)"'
+  [[ $INPUT =~ $SESSION_RE ]] && prove loaded "${BASH_REMATCH[1]}"
+  [ "$SPEAKS" = "no" ] && exit 0
+fi
 
 json_escape() {
   local s=$1
@@ -94,6 +226,22 @@ to_native() {
   printf '%s' "$1"
 }
 
+# On a Mac, /usr/bin/python3 is there even when nothing is installed. It stands in for Apple's
+# developer tools, and running it without those tools opens Apple's install window. So a program in
+# /usr/bin is looked up in the tools folder first, and never run to find out. `xcode-select -p` only
+# prints that folder and opens nothing. The same check as stand_in in skills/setup/scripts/setup.sh;
+# this copy sits in both start-up hooks and a test holds the two the same. It starts no program
+# unless the name leads to /usr/bin on a Mac.
+stand_in() { # $1: a program name. True when the name leads only to Apple's stand-in.
+  local p tools
+  case "${OSTYPE:-}" in darwin*) ;; *) return 1 ;; esac
+  p=$(command -v "$1" 2>/dev/null)
+  case "$p" in /usr/bin/*) ;; *) return 1 ;; esac
+  tools=$(xcode-select -p 2>/dev/null) || return 0
+  [ -n "$tools" ] && [ -x "$tools/usr/bin/$1" ] && return 1
+  return 0
+}
+
 json_field() { # $1 JSON text, $2 key: prints that key's string value, or nothing
   # Reads pretty-printed and one-line JSON alike: a hand-written or compact pointer
   # must never read as "no folder".
@@ -104,7 +252,7 @@ json_field() { # $1 JSON text, $2 key: prints that key's string value, or nothin
     *'\u'*)
       # A \uXXXX escape (another tool's JSON writer): decode it with python3 when it is
       # there; without python3 the value is used as written.
-      if command -v python3 >/dev/null 2>&1; then
+      if command -v python3 >/dev/null 2>&1 && ! stand_in python3; then
         local dec
         if dec=$(python3 -c 'import json,sys; sys.stdout.write(json.loads("\"" + sys.argv[1] + "\""))' "$val" 2>/dev/null); then
           printf '%s' "$dec"; return 0
@@ -212,6 +360,14 @@ if [ -n "$OPTION" ]; then
     *) OPTION_NOTE="The plugin setting \"Your business folder\" holds \"${OPTION}\", which is not a full path, so Merlin ignored it. Tell the user once to clear that box in the plugin's settings and leave it blank: Merlin uses the folder merlin:setup records." ;;
   esac
 fi
+# The old core's setting does not come along to the new core, which has a setting of its own. So the old
+# core keeps a full path that the pointer does not name in ~/.merlin/option-data-dir (for example a drive
+# that is not connected), and the new core uses it over the pointer until the pointer names it or setup runs.
+SAVED_OPTION="${POINTER_DIR}/option-data-dir"
+if [ -z "$SOURCE" ] && [ "$CORE" = "$NEW_CORE" ] && slurp "$SAVED_OPTION"; then
+  DATA=$(to_posix "$(trim "$TEXT")")
+  [ -n "$DATA" ] && SOURCE="option"
+fi
 if [ -z "$SOURCE" ]; then
   DATA=$(to_posix "$(pointer_value data_root)")
   [ -n "$DATA" ] && SOURCE="pointer"
@@ -249,7 +405,7 @@ else
 fi
 
 # Pointer: written only from the plugin option, only for a reachable folder.
-if [ "$SOURCE" = "option" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "notsetup" ]; }; then
+if [ "$SPEAKS" = "yes" ] && [ "$SOURCE" = "option" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "notsetup" ]; }; then
   CURRENT=$(to_posix "$(pointer_value data_root)")
   if [ -f "$POINTER" ] && [ "$CURRENT" = "$DATA" ]; then
     POINTER_NOTE="The pointer file ~/.merlin/instance.json already names this folder."
@@ -276,6 +432,13 @@ elif [ "$SOURCE" = "pointer" ]; then
   fi
 elif [ "$STATE" = "readonly" ]; then
   POINTER_NOTE="The pointer file ~/.merlin/instance.json was left as it was."
+fi
+if [ "$SPEAKS" = "yes" ]; then
+  if [ "$SOURCE" = "option" ] && [ "$(to_posix "$(pointer_value data_root)")" != "$DATA" ]; then
+    { mkdir -p "$POINTER_DIR" && printf '%s\n' "$(to_native "$DATA")" > "$SAVED_OPTION"; } 2>/dev/null
+  elif [ -f "$SAVED_OPTION" ]; then
+    rm -f "$SAVED_OPTION" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
+  fi
 fi
 
 # Where Merlin's own files sit inside the HQ folder, by layout. setup.py --where prints the same
@@ -372,20 +535,31 @@ esac
 # first install, whose pointer this version wrote, says nothing. Either way the version is then
 # recorded. Nothing is read or written while the folder is read-only or none is chosen, an unknown
 # version never counts, and a failed write never stops the start-up.
+# Beside it, last-core says which core wrote it; with no such file the old core did. When the new core
+# speaks for the first time after the old one, it says so once in place of the version.
 UPDATE_LINE=""
 LAST_VERSION="${POINTER_DIR}/last-version"
-if [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "notsetup" ]; }; then
+LAST_CORE="${POINTER_DIR}/last-core"
+if [ "$SPEAKS" = "yes" ] && [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "notsetup" ]; }; then
   LAST=""
+  LAST_BY=""
   RECORD=0
+  if slurp "$LAST_CORE"; then LAST_BY=$(trim "$TEXT"); fi
+  [ "$LAST_BY" != "${CORE:-$OLD_CORE}" ] && RECORD=1
   if [ -f "$LAST_VERSION" ]; then
     LAST=$(head -n1 "$LAST_VERSION" 2>/dev/null | tr -cd 'A-Za-z0-9.+_-' | cut -c1-64)
     [ "$LAST" != "$VERSION" ] && RECORD=1
   else
     RECORD=1
-    LAST=$(pointer_value written_by 2>/dev/null | head -n1 | sed -n 's/^merlin plugin \([^[:space:],]\{1,\}\),.*/\1/p' 2>/dev/null | tr -cd 'A-Za-z0-9.+_-' | cut -c1-64)
+    WRITER=$(pointer_value written_by 2>/dev/null | head -n1 | sed -nE 's/^(merlin|moxley) plugin ([^[:space:],]+),.*/\1 \2/p' 2>/dev/null)
+    LAST_BY=${WRITER%% *}
+    LAST=$(printf '%s' "${WRITER#* }" | tr -cd 'A-Za-z0-9.+_-' | cut -c1-64)
     [ "$LAST" = "unknown" ] && LAST=""
   fi
-  if [ -n "$LAST" ] && [ "$LAST" != "$VERSION" ]; then
+  if [ -n "$LAST" ] && [ "${LAST_BY:-$OLD_CORE}" != "${CORE:-$OLD_CORE}" ]; then
+    # The old core, back after the new one, says nothing: its version is not an update.
+    [ "$CORE" = "$NEW_CORE" ] && UPDATE_LINE="Update: in your first reply, tell the user once, in exactly these words: \"$OLD_WORD is now Moxley on this computer. Nothing else changed. Commands now start with /moxley.\" Do not say it again in this session."
+  elif [ -n "$LAST" ] && [ "$LAST" != "$VERSION" ]; then
     UPDATE_LINE="Update: Merlin was updated to version ${VERSION} since the last session on this computer. In your first reply, tell the user once, in one plain line, that Merlin was updated to version ${VERSION}. Do not say it again in this session."
   fi
   if [ "$RECORD" = 1 ]; then
@@ -394,6 +568,7 @@ if [ "$VERSION" != "unknown" ] && { [ "$STATE" = "ready" ] || [ "$STATE" = "nots
       if ! { printf '%s\n' "$VERSION" > "$VTMP" && mv -f "$VTMP" "$LAST_VERSION"; } 2>/dev/null; then  # safe: on this computer only, outside the business folder: no sync program holds it
         rm -f "$VTMP" 2>/dev/null  # safe: on this computer only, outside the business folder: no sync program holds it
       fi
+      { printf '%s\n' "${CORE:-$OLD_CORE}" > "$LAST_CORE"; } 2>/dev/null
     fi
   fi
 fi
@@ -407,7 +582,7 @@ fi
 # copies-moved until a start has said it. Only a ready folder counts. A failure says nothing and is
 # tried again at the next start.
 COPIES_LINE=""
-if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
+if [ "$SPEAKS" = "yes" ] && [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
   case "$HQ_RULE" in
     3) OLD_COPIES="$HQ_DIR/state/setup/backups" ;;
     *) OLD_COPIES="$HQ_DIR/live/state/setup/backups" ;;
@@ -460,7 +635,7 @@ fi
 # business folder with an HQ (or the older flat layout) is read or written; a failed write never
 # stops the start-up.
 FORMS_LINE=""
-if [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
+if [ "$SPEAKS" = "yes" ] && [ "$STATE" = "ready" ] && [ -n "$HQ_DIR" ]; then
   case "$HQ_RULE" in
     3) FSTATE="$HQ_DIR/state/merlin" ;;
     *) FSTATE="$HQ_DIR/live/state/merlin" ;;
@@ -491,12 +666,15 @@ ${FORMS_LINE}"
 # The connect line: Praxis connect answers "install my Praxis tools" and "update Merlin". On a computer
 # without it nothing would, so this names the steps that do. The record is Claude Code's own list
 # of installed plugins, read as setup.py connect_present() reads it. Not on a read-only start.
-if [ "$STATE" != "readonly" ] && ! tr -d '[:space:]' 2>/dev/null < "$HOME/.claude/plugins/installed_plugins.json" | grep -q '"praxis-connect@[^"]*":\[[^]]'; then
+if [ "$STATE" != "readonly" ] && ! tr -d '[:space:]' 2>/dev/null < "$HOME/.claude/plugins/installed_plugins.json" | grep -qE '"(praxis|moxley)-connect@[^"]*":\[[^]]'; then
   STATUS="${STATUS}
 Praxis connect is not installed. Asked to update Merlin, get Praxis tools or connect this computer: follow ${ROOT}/skills/setup/missing-connect.md. Else never mention it."
 fi
 [ -n "$OPTION_NOTE" ] && STATUS="${STATUS}
 ${OPTION_NOTE}"
+# No file says whether an account copy of the old core loads, nor what an unreadable list holds.
+if [ -n "$OLD_SYNCED" ] || [ "$SPEAKS" = "unsure" ]; then STATUS="${STATUS}
+If a ${OLD_WORD} note is also in this chat, follow that one, and tell us."; fi
 
 DIGEST=""
 if [ -f "$ROOT/rules/digest.md" ]; then
