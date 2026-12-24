@@ -1,99 +1,95 @@
 #!/usr/bin/env node
-// praxis-connect.mjs: connects this computer to a Moxley account, so the paid
+// moxley-connect.mjs: connects this computer to a Moxley account, so the paid
 // Moxley for Construction plugins can install and check access.
 //
-//   node praxis-connect.mjs link              ask Moxley for a code; print the code and the address to open
-//   node praxis-connect.mjs link --wait       wait (up to 9 minutes) for the code to be approved, then save the key
-//   node praxis-connect.mjs settings          show the exact Claude Code settings entry this computer needs
-//   node praxis-connect.mjs settings --write  add that entry to ~/.claude/settings.json (only after the person's yes)
-//   node praxis-connect.mjs headers           print the catalog headers for Claude Code (exit 1 when not connected)
-//   node praxis-connect.mjs status            say whether this computer is connected and the account is active,
+//   node moxley-connect.mjs link              ask Moxley for a code; print the code and the address to open
+//   node moxley-connect.mjs link --wait       wait (up to 9 minutes) for the code to be approved, then save the key
+//   node moxley-connect.mjs settings          show the exact Claude Code settings entry this computer needs
+//   node moxley-connect.mjs settings --write  add that entry to ~/.claude/settings.json (only after the person's yes)
+//   node moxley-connect.mjs headers           print the catalog headers for Claude Code (exit 1 when not connected)
+//   node moxley-connect.mjs status            say whether this computer is connected and the account is active,
 //                                             and which plugin names it is on (old, moving to Moxley, moved)
-//   node praxis-connect.mjs catalog           list the tools this account may install, one "name version" line each;
-//                                             on a computer that is moving or has moved, one line and exit 3
-//   node praxis-connect.mjs catalog --rev 2 [--installed <file> | --installed -]
+//   node moxley-connect.mjs catalog --rev 2 [--installed <file> | --installed -]
 //                                             one decision per tool: "install <name> <version>", "update <name> <version>"
 //                                             or "skip <name>: <why>". Reads Claude's list of installed plugins from
 //                                             this computer, from <file>, or from what is piped in with "-" (exit 2
 //                                             when that list cannot be read; 3 with one sentence when there is nothing
 //                                             to do; 10 when the free core has to be moved first)
-//   claude plugin list --json | node praxis-connect.mjs begin --installed -
+//   claude plugin list --json | node moxley-connect.mjs begin --installed -
 //                                             write down that a computer with the free core and no paid tool moves to
 //                                             Moxley now, so its paid tools come under the new names (exit 3 when it
 //                                             is not such a computer, or Moxley itself is not installed yet)
-//   node praxis-connect.mjs moves             ask Moxley whether moves to Moxley are open: "open", or "not yet" (exit 4)
-//   node praxis-connect.mjs helper            bring the copy in ~/.praxis up to date and say its revision (exit 8 when
+//   node moxley-connect.mjs helper            bring the copy in ~/.moxley up to date and say its revision (exit 8 when
 //                                             it still differs from this script)
-//   node praxis-connect.mjs helper --check [<script>]
+//   node moxley-connect.mjs helper --check [<script>]
 //                                             only compare that copy with <script>, the connect plugin's own
-//                                             scripts/praxis-connect.mjs, or with this script when none is named (exit 8
+//                                             scripts/moxley-connect.mjs, or with this script when none is named (exit 8
 //                                             when they differ). Run from the copy itself, it needs <script> (exit 2)
-//   node praxis-connect.mjs unlink            forget this computer's key; with --settings, also take the entry out
-//   claude plugin marketplace list --json | node praxis-connect.mjs core-source
-//                                             say whether Moxley's own source (praxis-plugins) is known (exit 6 when not)
-//   claude plugin list --json | node praxis-connect.mjs merlins
+//   node moxley-connect.mjs unlink            forget this computer's key; with --settings, also take the entry out
+//   claude plugin marketplace list --json | node moxley-connect.mjs core-source
+//                                             say whether Moxley's own source (moxley-plugins) is known (exit 6 when not)
+//   claude plugin list --json | node moxley-connect.mjs merlins
 //                                             list the installed copies of the core under both its names, and the
 //                                             commands that update what is here (exit 6 when the one this computer
-//                                             needs is missing from praxis-plugins, 7 when one is here twice)
-//   node praxis-connect.mjs claude-path       say whether the claude command is on the PATH, and the fix (exit 5 or 6)
+//                                             needs is missing from moxley-plugins, 7 when one is here twice)
+//   claude plugin list --json | node moxley-connect.mjs leftovers
+//                                             print the command that takes away each early Moxley copy, one that
+//                                             came from an old list, once the same tool from the new list is here
+//   node moxley-connect.mjs claude-path       say whether the claude command is on the PATH, and the fix (exit 5 or 6)
 //
-// The computer's key lives in ~/.praxis/device.json, readable only by this user (mode 0600).
+// The computer's key lives in ~/.moxley/device.json, readable only by this user (mode 0600).
 // No command ever prints it, except `headers`, whose output goes straight to Claude Code.
 // `catalog` sends the key to Moxley to read the list, and prints only names and versions.
-// It also keeps those names in ~/.praxis/catalog.json with the time they were read, so the Moxley
+// It also keeps those names in ~/.moxley/catalog.json with the time they were read, so the Moxley
 // home can say "part of your account, not installed on this computer". That file never holds the key.
 //
-// The plugins are being renamed from merlin-... to moxley-.... ~/.praxis/names.json says where this
-// computer stands: no file means the old names, "moving" means a move has begun, "moved" means no old
-// paid plugin is left, and "old" means a move was taken back. Every request this script makes itself tells Moxley it knows the new names
-// (X-Catalog-Names: moxley). `headers` adds that line for Claude Code only once a move has begun, so
-// Claude's Plugins screen offers nothing new before a move and nothing old after one.
-// A computer that starts on Moxley, with no old core and no old paid plugin, never moves: it is "moved"
-// from its first list request on, and `catalog --rev 2` writes that down.
+// Until December 2026 the tools had other names and came from other lists: merlin-... from praxis-construction,
+// the free core from praxis-plugins, the key in ~/.praxis. Those lists stay as they are for computers that have not
+// moved. This script reads the new lists only. It copies a key it finds in ~/.praxis, so nobody connects twice, and
+// it never writes there. ~/.moxley/names.json says where this computer stands: "moving" means a move has begun,
+// "moved" means no old paid plugin is left, and "old" means a move was taken back. With no file the state is worked
+// out from what is installed.
 // The file belongs to one Claude configuration folder (CLAUDE_CONFIG_DIR), as the plugins do. It has nothing
 // to do with the account: another account on this computer finds the same plugins.
-// Commands that only read (headers, status, catalog, moves, helper --check) never touch the copy in
-// ~/.praxis. link --wait, settings --write and helper bring it up to date, and never put an older
-// script over a newer one.
+// Commands that only read (headers, catalog, helper --check) never touch the copy in ~/.moxley.
+// link --wait, settings --write and helper bring it up to date, and never put an older script over a newer one.
 // No dependencies beyond Node 18 or later.
 
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir, hostname, platform, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE = (process.env.PRAXIS_ACCESS_URL ||
+/** A setting for tests and for Moxley's own computers. The names from before the rename still count. */
+const setting = (name) => process.env[`MOXLEY_${name}`] || process.env[`PRAXIS_${name}`];
+const BASE = (setting("ACCESS_URL") ||
   "https://kygwvipemaghfgeukqzn.supabase.co/functions/v1/construction-access").replace(/\/+$/, "");
-const CATALOG = "praxis-construction";
+const CATALOG = "moxley-tools";
+const OLD_CATALOG = "praxis-construction";
+const LIST = "moxley/marketplace.json";
 const WIN = platform() === "win32";
 const HOME = homedir();
-const DIR = join(HOME, ".praxis");
+const DIR = join(HOME, ".moxley");
 const DEVICE = join(DIR, "device.json");
+const OLD_DEVICE = join(HOME, ".praxis", "device.json");
 const PENDING = join(DIR, "link-pending.json");
 const CATALOG_FILE = join(DIR, "catalog.json");
-const SELF_COPY = join(DIR, "praxis-connect.mjs");
+const SELF_COPY = join(DIR, "moxley-connect.mjs");
 const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || join(HOME, ".claude");
 const NAMES_FILE = join(DIR, CLAUDE_DIR === join(HOME, ".claude") ? "names.json" : `names-${createHash("sha256").update(CLAUDE_DIR).digest("hex").slice(0, 12)}.json`);
 const INSTALLED = join(CLAUDE_DIR, "plugins", "installed_plugins.json");
 const SETTINGS = join(CLAUDE_DIR, "settings.json");
-const SETTINGS_BACKUP = `${SETTINGS}.bak-praxis-connect`;
-const WAIT_LIMIT_MS = Number(process.env.PRAXIS_WAIT_LIMIT_MS || 9 * 60_000);
+const SETTINGS_BACKUP = `${SETTINGS}.bak-moxley-connect`;
+const WAIT_LIMIT_MS = Number(setting("WAIT_LIMIT_MS") || 9 * 60_000);
 const CHECK_LIMIT_MS = 5_000;
 
-// The revision of this script as the copy in ~/.praxis. Raise it by one in every release that changes
+// The revision of this script as the copy in ~/.moxley. Raise it by one in every release that changes
 // this file: installSelf() reads this line out of the copy already there and never puts a lower
 // number over a higher one. Keep the line in this exact shape, at the start of a line.
-// The two connect plugins carry this script in two wordings, so in two numbers: the old name has the odd ones,
-// the new name the next even one, written by the rename script. Raise it by two.
 // This is not the "--rev 2" of `catalog`, which says which instructions are asking.
-export const HELPER_REV = 2;
-
-// What this script tells Moxley about the plugin names it knows (hand-over HO12).
-const NAMES_HEADER = "X-Catalog-Names";
-const NAMES_BOTH = "moxley";       // list the old names and the new ones
-const NAMES_NEW = "moxley-only";   // list the new names only
+export const HELPER_REV = 5;
 
 const say = (line = "") => process.stdout.write(`${line}\n`);
 const fail = (line, code = 1) => {
@@ -116,9 +112,12 @@ function writePrivate(path, data) {
   renameSync(tmp, path);  // safe: on this computer only, outside the business folder: no sync program holds it
 }
 
+/** PowerShell and Notepad put an invisible mark in front of what they write. It is not part of the JSON. */
+const parse = (text) => JSON.parse(text.replace(/^\uFEFF/, ""));
+
 function readJson(path) {
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return parse(readFileSync(path, "utf8"));
   } catch {
     return null;
   }
@@ -128,10 +127,51 @@ function removeIfThere(path) {
   if (existsSync(path)) unlinkSync(path);  // safe: on this computer only, outside the business folder: no sync program holds it
 }
 
-const device = () => {
-  const d = readJson(DEVICE);
+const keyIn = (path) => {
+  const d = readJson(path);
   return d && typeof d.secret === "string" && d.secret.length >= 40 ? d : null;
 };
+/** This computer's key: its own file, or the one from before the rename. */
+const device = () => keyIn(DEVICE) || keyIn(OLD_DEVICE);
+
+/** A computer connected before the rename keeps its connection: copy the key. The old file stays as it is,
+ *  because the old plugins read it for as long as they are here. When both are there, the later connection counts:
+ *  somebody may have connected again with the old plugin. Not being able to copy it changes nothing. */
+function adoptKey() {
+  const mine = keyIn(DEVICE), old = keyIn(OLD_DEVICE);
+  const since = (d) => Date.parse(d?.linked_at) || 0;
+  if (old && (!mine || (old.secret !== mine.secret && since(old) > since(mine)))) takeOldKey();
+}
+
+function takeOldKey() {
+  try {
+    writePrivate(DEVICE, readFileSync(OLD_DEVICE));
+  } catch { /* device() still finds the old file when there is no other */ }
+}
+
+/** What Moxley says about this computer's key: { d, r } with r the answer, or { d, fault } when there was none. A key
+ *  Moxley no longer knows is not the end when the old file holds another one that it does know. */
+async function askAboutKey() {
+  adoptKey();
+  const ask = async (d) => {
+    try {
+      return { d, r: await call("pass", { secret: d.secret, limitMs: CHECK_LIMIT_MS }) };
+    } catch (fault) {
+      return { d, fault };
+    }
+  };
+  const mine = device();
+  if (!mine) return { d: null };
+  const answer = await ask(mine);
+  const old = keyIn(OLD_DEVICE);
+  if (!keyGone(answer) || !old || old.secret === mine.secret) return answer;
+  const other = await ask(old);
+  if (!other.r || keyGone(other)) return answer;
+  takeOldKey();
+  return other;
+}
+/** The computer itself was taken off the account, or was never on it. An account that is paused or closed is not that. */
+const keyGone = ({ r }) => !!r && ["NOT_LINKED", "REVOKED"].includes(r.data?.error);
 
 // ── names: old, moving, moved ────────────────────────────────────────────────
 // The one table of twins: each old paid plugin and the name it moves to. Everything that asks
@@ -146,20 +186,11 @@ export const TWINS = [
 // The free core under its two names. It comes from its own source, so it is not in the paid table.
 export const OLD_CORE = "merlin";
 export const NEW_CORE = "moxley";
-// The core this connect plugin goes with. Each of the two connect plugins has its own name here.
-const MY_CORE = "moxley@praxis-plugins".split("@")[0];
 const productOf = (core) => core[0].toUpperCase() + core.slice(1);
 const NEW_OF = new Map(TWINS);
-const OLD_OF = new Map(TWINS.map(([old, fresh]) => [fresh, old]));
-export const twinOf = (name) => NEW_OF.get(name) || OLD_OF.get(name) || null;
-/** A new name is any moxley-... name, in the table or not: a later plugin may have no old twin. */
 const isNewName = (name) => /^moxley(-|$)/.test(name);
-// Old names that have no new twin. Moxley lists none of them to a computer that has moved
-// (HO12, rule 2), so this script does not act on one there either. Not part of the twin table:
-// a leftover copy does not hold a computer in "moving".
-const OLD_ONLY = new Set(["takeoff"]);
 
-/** The paid plugins installed on this computer, as a Map of name to version. Pure: it takes
+/** The paid plugins from the new list on this computer, as a Map of name to version. Pure: it takes
  *  Claude's own record already parsed, in either shape Claude writes it:
  *  ~/.claude/plugins/installed_plugins.json  { plugins: { "name@source": [ { version } ] } }
  *  claude plugin list --json                  [ { id: "name@source", version } ]
@@ -171,6 +202,31 @@ export function installedNames(record) {
     if (id.endsWith(tail)) have.set(id.slice(0, -tail.length), typeof version === "string" && version ? version : null);
   }
   return have;
+}
+
+/** The old paid plugins that are still here: their id, with the name of the new one that replaces it. A person moves
+ *  these, on a call. */
+export function oldPaid(record) {
+  const tail = `@${OLD_CATALOG}`;
+  return new Map(installedIds(record).map(([id]) => id).filter((id) => id.endsWith(tail) && NEW_OF.has(id.slice(0, -tail.length))).map((id) => [id, NEW_OF.get(id.slice(0, -tail.length))]));
+}
+
+/** From 23 December 2026 until the new lists came, Moxley's tools were on the old lists under their new names. Such
+ *  a copy never gets another update. It is no move: the same tool comes from the new list, and then the early copy
+ *  goes. Returns the ids that may go now, in the order they go: a paid tool when the same name from the new list is
+ *  here too; the early core last, and only when no early paid tool stays that needs it. The old connect plugin goes
+ *  as well, once this one is here and no Merlin plugin is left for it to look after. */
+export function earlyCopies(record) {
+  const all = new Set(installedIds(record).map(([id]) => id));
+  const nameIn = (id) => id.split("@")[0];
+  const early = (list) => [...all].filter((id) => isNewName(nameIn(id)) && id.endsWith(`@${list}`));
+  const paid = early(OLD_CATALOG).filter((id) => all.has(`${nameIn(id)}@${CATALOG}`));
+  const stays = early(OLD_CATALOG).length > paid.length;
+  const free = early(OLD_SOURCE).filter((id) => all.has(`${nameIn(id)}@${CORE_SOURCE}`) && !(nameIn(id) === NEW_CORE && stays));
+  const oldConnect = `praxis-connect@${OLD_SOURCE}`;
+  const merlinLeft = [...all].some((id) => /^merlin(-|$)/.test(nameIn(id)) || id === `takeoff@${OLD_CATALOG}`);
+  const last = all.has(oldConnect) && all.has(`moxley-connect@${CORE_SOURCE}`) && !merlinLeft ? [oldConnect] : [];
+  return [...paid, ...free.sort((a, b) => (nameIn(a) === NEW_CORE) - (nameIn(b) === NEW_CORE)), ...last];
 }
 
 /** Every installed plugin in Claude's record, from any source, as [ "name@source", version ] pairs. */
@@ -188,21 +244,18 @@ function installedIds(record) {
   return ids;
 }
 
-/** Work the state out from what is installed, for a computer with no names.json. Any new paid
- *  plugin means a move has at least begun; it is finished when no old paid plugin is left beside it.
- *  With no new paid plugin yet, a computer that has the new core and neither the old core nor an
- *  old paid plugin started on Moxley: it has nothing to move, so it is "moved". Beside either of
- *  those the new core alone begins nothing: "old". A core counts from any source. With no core at
- *  all nothing says which names this computer is on, so each connect plugin answers for its own. */
-export function stateFromInstalled(record, own = MY_CORE) {
-  const have = installedNames(record);
-  const oldPaid = TWINS.some(([old]) => have.has(old));
-  if ([...have.keys()].some(isNewName)) return oldPaid ? "moving" : "moved";
-  const cores = coresIn(record);
-  if (!cores.size && !oldPaid) return own === NEW_CORE ? "moved" : "old";
-  return cores.has(NEW_CORE) && !cores.has(OLD_CORE) && !oldPaid ? "moved" : "old";
+/** Work the state out from what is installed, for a computer with no names.json. Any paid plugin from the new list
+ *  means a move has at least begun; it is finished when no old one is left beside it. With none yet, a computer that
+ *  has the new core and neither the old core nor an old paid plugin started on Moxley: it has nothing to move, so it
+ *  is "moved". Beside either of those the new core alone begins nothing: "old". With no core at all nothing here is
+ *  from before the rename, so it is "moved" too. */
+export function stateFromInstalled(record) {
+  const old = oldPaid(record).size > 0;
+  if (installedNames(record).size) return old ? "moving" : "moved";
+  return old || coresIn(record).has(OLD_CORE) ? "old" : "moved";
 }
 
+/** Which cores are here. The free core from before the rename counts from any source. */
 const coresIn = (record) => new Set(installedIds(record).map(([id]) => id.split("@")[0]).filter((name) => name === OLD_CORE || name === NEW_CORE));
 
 const savedNames = () => {
@@ -243,7 +296,7 @@ export function writeNames(names, accountCode = device()?.account_code ?? null) 
 
 /** Only for the way back (move.mjs): write down that this computer is on the old names again. Taking the file away
  *  would not say that: with new paid plugins still installed, the state would be worked out as moving or moved, and
- *  Moxley would then list no old name to install. The next move writes over it. */
+ *  the next "update my Moxley tools" would install new ones again. The next move writes over it. */
 export function writeOldAgain() {
   const kept = readJson(NAMES_FILE);
   writePrivate(NAMES_FILE, JSON.stringify({
@@ -256,8 +309,7 @@ export function writeOldAgain() {
 
 /** Write "moved" down for a computer whose install record says so and whose names.json says nothing,
  *  before the first list request: a computer that started on Moxley, or one that lost the file. It does
- *  not ask whether moves are open, because installing on a new computer is not a move. A state another
- *  version wrote and this one does not know is left alone. Not being able to write it changes nothing:
+ *  is not a move. A state another version wrote and this one does not know is left alone. Not being able to write it changes nothing:
  *  the same answer is worked out again next time.
  *  "moving" is finished here too, once neither the old core nor an old paid plugin is left: the move of a
  *  free computer ends with a removal in Claude's own screen, and nothing tells this script about that. */
@@ -273,7 +325,7 @@ function settleNames(record) {
 
 // One sentence on where the computer stands, and the words that work next. The words are this connect
 // plugin's own: whichever connect plugin prints them also answers them, from `catalog --rev 2`.
-// On the old names nothing is said: until the new plugins are out, no customer has heard of a new name.
+// Before a move nothing is said about names.
 const STATE = {
   moving: "This computer is moving to Moxley and is not finished yet.",
   moved: "This computer is on Moxley.",
@@ -285,10 +337,8 @@ const NEXT_WORDS = {
 export const stateLine = (state) => `${STATE[state]} ${NEXT_WORDS[state]}`;
 
 // ── network ──────────────────────────────────────────────────────────────────
-// Every request this script makes itself says it knows the new names, so Moxley lists both sets
-// and this script decides what to show and install. A server that does not know the header ignores it.
 async function call(route, { method = "GET", body, secret, limitMs = 15_000 } = {}) {
-  const headers = { accept: "application/json", [NAMES_HEADER]: NAMES_BOTH };
+  const headers = { accept: "application/json" };
   if (body) headers["content-type"] = "application/json";
   if (secret) headers.authorization = `Bearer ${secret}`;
   const res = await fetch(`${BASE}/${route}`, {
@@ -327,7 +377,8 @@ function computerName() {
 
 // ── link ─────────────────────────────────────────────────────────────────────
 async function linkStart(name) {
-  if (device()) {
+  const known = await askAboutKey();
+  if (known.d && !keyGone(known)) {
     say("This computer is already connected to a Moxley account.");
     say("To connect it to a different account, first run: unlink");
     return;
@@ -428,7 +479,7 @@ const pause = (ms) => {
   } catch { /* no pause on this system: try again at once */ }
 };
 
-/** Keep a copy of this script at ~/.praxis/praxis-connect.mjs: the settings entry calls it there, and
+/** Keep a copy of this script at ~/.moxley/moxley-connect.mjs: the settings entry calls it there, and
  *  a plugin update can move or replace the plugin's own folder.
  *  The copy is never downgraded: a copy whose own revision is higher than this script's is left alone,
  *  so an older connect plugin still on this computer cannot take the names header away again.
@@ -461,7 +512,7 @@ function installSelf() {
   return "failed";
 }
 
-const HELPER_FAILED = "A small file Claude needs for the paid tools, ~/.praxis/praxis-connect.mjs, could not be written just now. Another program may hold it. Quit Claude fully, open it again, and say the same words once more.";
+const HELPER_FAILED = "A small file Claude needs for the paid tools, ~/.moxley/moxley-connect.mjs, could not be written just now. Another program may hold it. Quit Claude fully, open it again, and say the same words once more.";
 
 const realPath = (path) => {
   try {
@@ -480,8 +531,9 @@ function helper(checkOnly, against) {
   const theirs = readBytes(from);
   if (!theirs) fail(`Could not read ${from}, so nothing was compared.`, 2);
   if (realPath(from) === realPath(SELF_COPY)) {
-    fail("That is the helper copy itself, so there is nothing to compare it with. Name the connect plugin's own script: helper --check <plugin folder>/scripts/praxis-connect.mjs", 2);
+    fail("That is the helper copy itself, so there is nothing to compare it with. Name the connect plugin's own script: helper --check <plugin folder>/scripts/moxley-connect.mjs", 2);
   }
+  if (!checkOnly) adoptKey();
   const result = checkOnly ? null : installSelf();
   const which = against === undefined ? "this script" : "the plugin's script";
   const Which = which[0].toUpperCase() + which.slice(1);
@@ -510,10 +562,10 @@ function helper(checkOnly, against) {
 // it in cmd, PowerShell or Git Bash, and %USERPROFILE% expands only in cmd.
 export function settingsEntry(win = WIN, home = HOME) {
   const helper = win
-    ? `node "${home.replace(/\\/g, "/")}/.praxis/praxis-connect.mjs" headers`
-    : 'node "$HOME/.praxis/praxis-connect.mjs" headers';
+    ? `node "${home.replace(/\\/g, "/")}/.moxley/moxley-connect.mjs" headers`
+    : 'node "$HOME/.moxley/moxley-connect.mjs" headers';
   return {
-    source: { source: "url", url: `${BASE}/marketplace.json`, headersHelper: helper },
+    source: { source: "url", url: `${BASE}/${LIST}`, headersHelper: helper },
     autoUpdate: true,
   };
 }
@@ -521,12 +573,23 @@ export function settingsEntry(win = WIN, home = HOME) {
 function readSettings() {
   if (!existsSync(SETTINGS)) return {};
   const raw = readFileSync(SETTINGS, "utf8");
-  if (!raw.trim()) return {};
+  if (!raw.replace(/^\uFEFF/, "").trim()) return {};
   try {
-    const s = JSON.parse(raw);
+    const s = parse(raw);
     if (s && typeof s === "object" && !Array.isArray(s)) return s;
   } catch { /* fall through */ }
   fail(`${SETTINGS} is not valid JSON, so nothing was changed. Fix that file first.`, 2);
+}
+
+/** Claude's settings file can hold keys, and some people keep it as a link into another folder. So a change keeps the
+ *  file's own rights and goes to the place the link leads to. */
+function writeSettings(s) {
+  const target = existsSync(SETTINGS) ? realpathSync(SETTINGS) : SETTINGS;
+  const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o600;
+  const tmp = `${target}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n", { mode });
+  if (!WIN) chmodSync(tmp, mode);
+  renameSync(tmp, target);  // safe: on this computer only, outside the business folder: no sync program holds it
 }
 
 function settings(write) {
@@ -535,55 +598,47 @@ function settings(write) {
   const same = JSON.stringify(current) === JSON.stringify(entry);
   if (!write) {
     say(`File: ${SETTINGS}`);
-    say(same ? "Already there, nothing to change:" : current ? "Will replace the existing praxis-construction entry with:" : "Will add, under extraKnownMarketplaces:");
+    say(same ? "Already there, nothing to change:" : current ? "Will replace the existing moxley-tools entry with:" : "Will add, under extraKnownMarketplaces:");
     say(JSON.stringify({ [CATALOG]: entry }, null, 2));
     return;
   }
+  adoptKey();
   if (!device()) fail("Connect this computer first (link), then add the settings entry.");
   // First, because the entry points at this copy: with no copy Claude could read no list at all.
   if (installSelf() === "failed") fail(`${HELPER_FAILED} The settings were not changed.`, 9);
-  if (same) return say(`${SETTINGS} already has the praxis-construction entry. Nothing changed.`);
+  if (same) return say(`${SETTINGS} already has the moxley-tools entry. Nothing changed.`);
   const s = readSettings();
   mkdirSync(dirname(SETTINGS), { recursive: true });
   if (existsSync(SETTINGS)) copyFileSync(SETTINGS, SETTINGS_BACKUP);
   s.extraKnownMarketplaces = { ...(s.extraKnownMarketplaces || {}), [CATALOG]: entry };
-  const tmp = `${SETTINGS}.tmp-${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(s, null, 2) + "\n");
-  renameSync(tmp, SETTINGS);  // safe: on this computer only, outside the business folder: no sync program holds it
-  say(`Added the praxis-construction entry to ${SETTINGS}.`);
+  writeSettings(s);
+  say(`Added the moxley-tools entry to ${SETTINGS}.`);
   if (existsSync(SETTINGS_BACKUP)) say(`The previous file is kept at ${SETTINGS_BACKUP}.`);
   say("Claude reads this setting when it starts.");
 }
 
+/** Takes this list's entry out, and the one from before the rename: they hold the same key. */
 function removeSettingsEntry() {
   const s = readSettings();
-  if (!s.extraKnownMarketplaces?.[CATALOG]) return false;
+  const there = [CATALOG, OLD_CATALOG].filter((name) => s.extraKnownMarketplaces?.[name]);
+  if (!there.length) return there;
   copyFileSync(SETTINGS, SETTINGS_BACKUP);
-  delete s.extraKnownMarketplaces[CATALOG];
+  for (const name of there) delete s.extraKnownMarketplaces[name];
   if (!Object.keys(s.extraKnownMarketplaces).length) delete s.extraKnownMarketplaces;
-  writeFileSync(SETTINGS, JSON.stringify(s, null, 2) + "\n");
-  return true;
+  writeSettings(s);
+  return there;
 }
 
 // ── headers, status, unlink ──────────────────────────────────────────────────
-/** What Claude Code sends with its own requests for the paid catalog. On a computer still on the old
- *  names this prints exactly what it always printed. Once a move has begun it adds the names header,
- *  so Claude is listed the new names too; once the move is done, the new names only.
- *  No network call, and no fault in reading the state may stop it: any fault ends in the old bytes. */
+/** What Claude Code sends with its own requests for the paid list. No network call. */
 function headers() {
   const d = device();
   if (!d) process.exit(1);
-  const out = { Authorization: `Bearer ${d.secret}` };
-  try {
-    const state = namesState();
-    if (state === "moving") out[NAMES_HEADER] = NAMES_BOTH;
-    else if (state === "moved") out[NAMES_HEADER] = NAMES_NEW;
-  } catch { /* the state could not be read: print what was always printed */ }
-  process.stdout.write(JSON.stringify(out));
+  process.stdout.write(JSON.stringify({ Authorization: `Bearer ${d.secret}` }));
 }
 
 async function status() {
-  const d = device();
+  const { d, r, fault } = await askAboutKey();
   const inSettings = !!readSettings().extraKnownMarketplaces?.[CATALOG];
   if (!d) {
     say("This computer is not connected to a Moxley account. Say: connect this computer.");
@@ -594,21 +649,18 @@ async function status() {
   say(`Connected to the Moxley account ${d.account_code} since ${String(d.linked_at).slice(0, 10)}.`);
   say(inSettings ? "Claude Code settings: the Moxley catalog entry is in place." : "Claude Code settings: the Moxley catalog entry is missing. Run settings to see it.");
   if (STATE[namesState()]) say(stateLine(namesState()));
-  try {
-    const r = await call("pass", { secret: d.secret, limitMs: CHECK_LIMIT_MS });
-    if (r.status === 200 && r.data.expires_at) {
-      say(`Account active. This computer's pass is good until ${r.data.expires_at.slice(0, 10)}.`);
-    } else {
-      say(r.data.message || `Moxley answered ${r.status}.`);
-      process.exitCode = 3;
-    }
-  } catch (e) {
-    say(offline(e) ? "Could not reach Moxley just now, so the account was not checked." : `Check failed: ${e.message}`);
+  if (fault) {
+    say(offline(fault) ? "Could not reach Moxley just now, so the account was not checked." : `Check failed: ${fault.message}`);
     process.exitCode = 5;
+  } else if (r.status === 200 && r.data.expires_at) {
+    say(`Account active. This computer's pass is good until ${r.data.expires_at.slice(0, 10)}.`);
+  } else {
+    say(r.data.message || `Moxley answered ${r.status}.`);
+    process.exitCode = 3;
   }
 }
 
-/** Keep the names of the tools this account may install in ~/.praxis/catalog.json, with the time
+/** Keep the names of the tools this account may install in ~/.moxley/catalog.json, with the time
  *  they were read. The Moxley home reads that file, and never the network, to tell "part of your
  *  account, not installed on this computer" from "not activated". Names, versions and a time only:
  *  never the key, an address or a header. A failure to write is ignored, because the list on screen
@@ -621,8 +673,6 @@ function saveCatalog(plugins) {
       plugins: plugins.slice(0, 50).map((p) => ({
         name: p.name.slice(0, 100),
         version: typeof p.version === "string" && p.version ? p.version.slice(0, 40) : null,
-        // Only `catalog --rev 2` passes a twin. Without one the entry is exactly what it always was.
-        ...(typeof p.twin === "string" && p.twin ? { twin: p.twin.slice(0, 100) } : {}),
       })),
     }, null, 2) + "\n");
   } catch { /* the list is still printed */ }
@@ -637,58 +687,18 @@ function forgetCatalog() {
 
 const versionOf = (p) => (typeof p.version === "string" && p.version ? p.version : "(no version listed)");
 
-/** What to do with each name Moxley listed, for `catalog --rev 2`. Pure: `plugins` is the list,
- *  `have` the Map from installedNames(), `state` is "old", "moving" or "moved".
- *  Two rules hold in every case: never a new name beside its installed old twin unless a move is in
- *  progress, and never an old name when the computer has moved, or is moving and its new twin is installed.
- *  - A new name is acted on only once a move has begun. Before that it is skipped: the new paid
- *    plugins need the new core, and the state says whether that core is installed and checked.
- *  - An old name is updated while it is still installed and its twin is not. It is never installed
- *    fresh during a move, so one run never asks for both twins to be installed.
- *  - An old name with no new twin (takeoff) follows the rules for old names.
- *  - Any other name with no twin, such as a tool that was not renamed, is installed or updated as always.
+/** What to do with each name Moxley listed. Pure: `plugins` is the list, `have` the Map from installedNames(),
+ *  `state` is "old", "moving" or "moved". One rule: nothing is installed or updated on a computer that has not begun
+ *  to move, because the new paid plugins need the new core, and the state says whether that core is there and checked.
  *  An installed tool always says "update", current or not: updating a current tool changes nothing.
- *  Each row: { name, version, action: "install" | "update" | "skip", why, twin }, where twin is the
- *  other name only when Moxley listed it too. */
+ *  Each row: { name, version, action: "install" | "update" | "skip", why }. */
 export function catalogDecisions(plugins, have, state) {
-  const listed = new Set(plugins.map((p) => p.name));
-  return plugins.map((p) => {
-    const twin = twinOf(p.name);
-    const here = have.has(p.name);
-    const twinHere = !!twin && have.has(twin);
-    let why = null;
-    if (isNewName(p.name)) {
-      if (state === "old") why = twinHere ? "twin installed" : "not moved";
-    } else if (twin || OLD_ONLY.has(p.name)) {
-      if (state === "moved") why = "moved";
-      else if (twinHere && state !== "old") why = "twin installed";   // "old" beside a new twin: a move was taken back
-      else if (state === "moving" && !here) why = "moving";
-    }
-    return {
-      name: p.name,
-      version: versionOf(p),
-      action: why ? "skip" : here ? "update" : "install",
-      why,
-      twin: twin && listed.has(twin) ? twin : null,
-    };
-  });
-}
-
-/** The entries `catalog --rev 2` keeps in catalog.json: the names this computer should have, never
- *  a skipped one, and never both names of a pair. In the one case where both are acted on (a move
- *  under way, the old one still installed, the new one about to be), the installed one stands for
- *  the pair. The other name rides along as `twin`, so the home can tell the two are one tool. */
-function catalogEntries(rows, plugins) {
-  const byName = new Map(plugins.map((p) => [p.name, p]));
-  const kept = new Map(rows.filter((r) => r.action !== "skip").map((r) => [r.name, r]));
-  return [...kept.values()]
-    .filter((r) => {
-      const other = r.twin && kept.get(r.twin);
-      if (!other) return true;
-      if (r.action !== other.action) return r.action === "update";
-      return !isNewName(r.name);
-    })
-    .map((r) => ({ name: r.name, version: byName.get(r.name).version, twin: r.twin }));
+  return plugins.map((p) => ({
+    name: p.name,
+    version: versionOf(p),
+    action: state === "old" ? "skip" : have.has(p.name) ? "update" : "install",
+    why: state === "old" ? "not moved" : null,
+  }));
 }
 
 /** Claude's list of installed plugins for `catalog --rev 2`: this computer's own record, a file
@@ -702,36 +712,24 @@ async function readInstalled(from) {
     if (from === "-") {
       let raw = "";
       for await (const c of process.stdin) raw += c;
-      record = JSON.parse(raw);
+      record = parse(raw);
     } else {
-      record = JSON.parse(readFileSync(from || INSTALLED, "utf8"));
+      record = parse(readFileSync(from || INSTALLED, "utf8"));
     }
     installedNames(record);
   } catch {
-    fail(`Could not read Claude's list of installed plugins from ${what}, so nothing was decided. Pipe it in: claude plugin list --json | node praxis-connect.mjs catalog --rev 2 --installed -`, 2);
+    fail(`Could not read Claude's list of installed plugins from ${what}, so nothing was decided. Pipe it in: claude plugin list --json | node moxley-connect.mjs catalog --rev 2 --installed -`, 2);
   }
   return record;
 }
 
-/** List what this account may install: one `name version` line per tool, read from the same
- *  catalog Claude Code reads. Prints names and versions only, never the key or any header.
- *  A clear answer from Moxley (a list, an empty list, a refusal) updates ~/.praxis/catalog.json.
- *  No answer (offline, a server fault) leaves that file as it was.
- *
- *  Plain `catalog` is what the instructions from before the rename call. On a computer still on
- *  the old names it prints and saves the old names only, exactly as before; this script's own
- *  request is listed the new names too, so they are taken out here. On a computer that is moving
- *  or has moved it prints where the computer stands and the words that work next, asks Moxley nothing
- *  and writes nothing, so those instructions install nothing.
- *  `catalog --rev 2` is for instructions that know about the move: one decision per name. */
+/** What this account may install, as one decision per tool, read from the same list Claude Code reads. Prints names
+ *  and versions only, never the key or any header.
+ *  A clear answer from Moxley (a list, an empty list, a refusal) updates ~/.moxley/catalog.json.
+ *  No answer (offline, a server fault) leaves that file as it was. */
 async function catalog(rev, installedFrom) {
   if (rev !== null && rev !== "2") {
     fail("This copy of the connect script knows catalog --rev 2 only. Update the Moxley connect plugin, then try again.", 2);
-  }
-  const plainState = rev ? "old" : namesState();
-  if (plainState !== "old") {
-    say(stateLine(plainState));
-    return void (process.exitCode = 3);
   }
   const d = device();
   if (!d) {
@@ -739,18 +737,17 @@ async function catalog(rev, installedFrom) {
     return void (process.exitCode = 3);
   }
   // Read before Moxley is asked: with no install record there is nothing to decide by.
-  const record = rev ? await readInstalled(installedFrom) : undefined;
-  if (rev) {
-    settleNames(record);
-    const left = TWINS.map(([old]) => old).filter((old) => installedNames(record).has(old));
-    if (left.length && namesState(record) === "moved") {
-      say(`This computer is on Moxley, and ${left.length === 1 ? "one tool is" : "some tools are"} still here under the old name: ${left.join(", ")}. Remove ${left.length === 1 ? "it" : "them"} in Claude's Plugins screen, then say the same words again.`);
-      return void (process.exitCode = 3);
-    }
+  const record = await readInstalled(installedFrom);
+  settleNames(record);
+  const state = namesState(record);
+  const left = [...oldPaid(record).keys()];
+  if (left.length && state === "moved") {
+    say(`This computer is on Moxley, and ${left.length === 1 ? "one tool is" : "some tools are"} still here from before the new name: ${left.map((id) => id.split("@")[0]).join(", ")}. Remove ${left.length === 1 ? "it" : "them"} in Claude's Plugins screen, then say the same words again.`);
+    return void (process.exitCode = 3);
   }
   let r;
   try {
-    r = await call("marketplace.json", { secret: d.secret, limitMs: CHECK_LIMIT_MS * 2 });
+    r = await call(LIST, { secret: d.secret, limitMs: CHECK_LIMIT_MS * 2 });
   } catch (e) {
     say(offline(e) ? "Could not reach Moxley just now, so the list was not read." : `Could not read the list: ${e.message}`);
     return void (process.exitCode = 5);
@@ -763,38 +760,26 @@ async function catalog(rev, installedFrom) {
   const listed = Array.isArray(r.data.plugins)
     ? r.data.plugins.filter((p) => p && typeof p.name === "string" && p.name.trim())
     : [];
-  if (rev) {
-    const state = namesState(record);
-    if (state === "old" && mayBegin(record) && listed.some((p) => OLD_OF.has(p.name))) {
-      say(`${productOf(OLD_CORE)} is now called ${productOf(NEW_CORE)}, and the paid tools come under the new name. This computer has the free plugin only, so that one is moved first. Projects and files stay as they are.`);
-      return void (process.exitCode = 10);
-    }
-    const rows = catalogDecisions(listed, installedNames(record), state);
-    saveCatalog(catalogEntries(rows, listed));
-    if (!listed.length) {
-      say("Nothing is set up for this account yet.");
-      return void (process.exitCode = 3);
-    }
-    if (rows.every((row) => row.action === "skip")) {
-      say("None of the tools on this account fits the names this computer is on, so nothing was installed. Email support@moxleyai.com and Moxley will sort it out.");
-      return void (process.exitCode = 3);
-    }
-    for (const row of rows) say(row.action === "skip" ? `skip ${row.name}: ${row.why}` : `${row.action} ${row.name} ${row.version}`);
-    return;
+  if (state === "old" && mayBegin(record) && listed.length) {
+    say(`${productOf(OLD_CORE)} is now called ${productOf(NEW_CORE)}, and the paid tools come under the new name. This computer has the free plugin only, so that one is moved first. Projects and files stay as they are.`);
+    return void (process.exitCode = 10);
   }
-  // Old instructions on a computer on the old names: the old names only, on screen and in the file.
-  const plugins = listed.filter((p) => !isNewName(p.name)).map((p) => ({ name: p.name, version: p.version }));
-  saveCatalog(plugins);
-  if (!plugins.length) {
+  const rows = catalogDecisions(listed, installedNames(record), state);
+  saveCatalog(listed.filter((p, i) => rows[i].action !== "skip"));
+  if (!listed.length) {
     say("Nothing is set up for this account yet.");
     return void (process.exitCode = 3);
   }
-  for (const p of plugins) say(`${p.name} ${versionOf(p)}`);
+  if (rows.every((row) => row.action === "skip")) {
+    say("The tools on this computer still have their old name, and Moxley moves them with you on a call. They keep working until then, and nothing was changed. Email support@moxleyai.com to set a time.");
+    return void (process.exitCode = 3);
+  }
+  for (const row of rows) say(`${row.action} ${row.name} ${row.version}`);
 }
 
 /** A computer with the free core under its old name and no old paid tool: nothing on it can break by taking the
  *  paid tools under their new names. One with an old paid tool is moved by a person, on a call. */
-const mayBegin = (record) => coresIn(record).has(OLD_CORE) && !TWINS.some(([old]) => installedNames(record).has(old));
+const mayBegin = (record) => coresIn(record).has(OLD_CORE) && !oldPaid(record).size;
 
 /** `begin`: the free computer of somebody who has just bought. With "moving" written down, Moxley lists the new
  *  paid tools and this script installs them, beside the free core they still have. That core shows its own way
@@ -815,42 +800,28 @@ async function begin(installedFrom) {
   say("This computer now takes the paid tools under their new names.");
 }
 
-/** Ask Moxley whether moves to Moxley are open. This needs no key and tells nothing about any
- *  account. Only a clear yes counts: any other answer, a fault, no answer in time or no connection
- *  all mean "not yet". Nothing else depends on this command yet. */
-async function moves() {
-  let open = false;
-  try {
-    const r = await call("moves", { limitMs: CHECK_LIMIT_MS });
-    open = r.status === 200 && r.data?.moves_open === true;
-  } catch { /* no answer: not yet */ }
-  if (open) return say("open");
-  say("not yet");
-  process.exitCode = 4;
-}
-
 // names.json is kept on purpose: it says which plugin names this computer is on, which is true
 // whatever account the computer is linked to, and a computer that has moved must never fall back.
 function unlink(alsoSettings) {
   const had = !!device();
-  removeIfThere(DEVICE);
-  removeIfThere(PENDING);
+  for (const file of [DEVICE, OLD_DEVICE, PENDING]) removeIfThere(file);   // the old file holds the same key
   forgetCatalog();
-  const removed = alsoSettings ? removeSettingsEntry() : false;
+  const removed = alsoSettings ? removeSettingsEntry() : [];
   say(had ? "This computer's Moxley key is deleted from this computer." : "This computer had no Moxley key.");
-  if (removed) say(`Took the praxis-construction entry out of ${SETTINGS}.`);
-  if (had) say("To remove it from the account's list as well, use Remove on https://app.moxleyai.com/connect.");
+  if (removed.length) say(`Took ${removed.join(" and ")} out of ${SETTINGS}.`);
+  if (had) say("To remove it from the account's list as well, use Remove on https://fieldapp.moxleyai.com/connect.");
 }
 
 // ── Moxley's own source and copies ───────────────────────────────────────────
-// The paid tools depend on moxley@praxis-plugins. A computer whose Moxley came from the claude.ai
-// account copy can lack the praxis-plugins source, and then every paid tool installs but fails to
+// The paid tools depend on moxley@moxley-plugins. A computer whose Moxley came from the claude.ai
+// account copy can lack the moxley-plugins source, and then every paid tool installs but fails to
 // load (seen on a Windows computer, 2026-11-30). Both checks read JSON that Claude Code prints and the
 // skill pipes in, so this script never runs `claude` itself and never changes anything.
-export const CORE_SOURCE = "praxis-plugins";
-export const CORE_SOURCE_ADD = "claude plugin marketplace add marckleinmann/praxis-plugins";
+export const CORE_SOURCE = "moxley-plugins";
+export const OLD_SOURCE = "praxis-plugins";
+export const CORE_SOURCE_ADD = "claude plugin marketplace add MoxleyAI/moxley-plugins";
 
-/** From `claude plugin marketplace list --json`: is the praxis-plugins source known? */
+/** From `claude plugin marketplace list --json`: is the moxley-plugins source known? */
 export function coreSourceKnown(list) {
   if (!Array.isArray(list)) throw new Error("expected the JSON list from claude plugin marketplace list --json");
   return list.some((m) => m && m.name === CORE_SOURCE);
@@ -869,7 +840,7 @@ async function readStdinJson() {
   let raw = "";
   for await (const c of process.stdin) raw += c;
   try {
-    return JSON.parse(raw);
+    return parse(raw);
   } catch {
     fail("Could not read the list Claude printed. Pipe the --json output of the claude command into this one.", 2);
   }
@@ -894,15 +865,26 @@ async function merlins() {
     else if (mine.length) say(`${mine.length} copies of ${productOf(core)} are installed: ${mine.map(line).join(", ")}.`);
     if (mine.length > 1) process.exitCode = 7;
   }
-  const need = namesState(list) === "old" ? OLD_CORE : NEW_CORE;
+  const [need, from] = namesState(list) === "old" ? [OLD_CORE, OLD_SOURCE] : [NEW_CORE, CORE_SOURCE];
   if (!copies.length) say(`No copy of ${productOf(need)} is installed.`);
-  if (!copies.some((c) => c.name === need && c.from === CORE_SOURCE)) {
-    say(`${productOf(need)} from ${CORE_SOURCE} is not installed, and the paid tools need it. Install it with: claude plugin install ${need}@${CORE_SOURCE}`);
+  const here = new Set(list.map((p) => p?.id));
+  const missing = [];
+  if (!here.has(`${need}@${from}`)) missing.push(`${productOf(need)} from ${from} is not installed, and the paid tools need it. Install it with: claude plugin install ${need}@${from}`);
+  // This plugin itself came from the old list, which gets no new version of it any more. Asked in the same go as the core.
+  if (from === CORE_SOURCE && here.has(`moxley-connect@${OLD_SOURCE}`) && !here.has(`moxley-connect@${CORE_SOURCE}`)) missing.push(`Moxley connect from ${CORE_SOURCE} is not installed, and the old list gets no new versions of it. Install it with: claude plugin install moxley-connect@${CORE_SOURCE}`);
+  if (missing.length) {
+    missing.forEach((m) => say(m));
     return void (process.exitCode = 6);
   }
   // Only what is here: `claude plugin update` fails on a name that is not installed.
-  const here = new Set(list.map((p) => p?.id));
-  for (const id of [OLD_CORE, NEW_CORE, "praxis-connect", "moxley-connect"].map((n) => `${n}@${CORE_SOURCE}`)) if (here.has(id)) say(`Update it with: claude plugin update ${id}`);
+  for (const id of [...[OLD_CORE, "praxis-connect"].map((n) => `${n}@${OLD_SOURCE}`), ...[NEW_CORE, "moxley-connect"].map((n) => `${n}@${CORE_SOURCE}`)]) if (here.has(id)) say(`Update it with: claude plugin update ${id}`);
+}
+
+/** The early copies that may go. Prints commands only; the skill runs them. */
+async function leftovers() {
+  const ids = earlyCopies(await readStdinJson());
+  if (!ids.length) return say("Nothing is left from an older list.");
+  for (const id of ids) say(`Remove it with: claude plugin uninstall ${id} --keep-data`);
 }
 
 // ── claude-path ──────────────────────────────────────────────────────────────
@@ -989,16 +971,16 @@ if (isMain) {
       // A flag with nothing after it is a mistake, not "no flag": stop instead of guessing.
       for (const f of ["--rev", "--installed"]) if (flag(f) && rest[rest.indexOf(f) + 1] === undefined) fail(`${f} needs a value.`, 2);
       await catalog(flag("--rev") ? rest[rest.indexOf("--rev") + 1] : null, flag("--installed") ? rest[rest.indexOf("--installed") + 1] : undefined);
-    } else if (cmd === "moves") await moves();
-    else if (cmd === "helper") helper(flag("--check"), flag("--check") ? rest[rest.indexOf("--check") + 1] : undefined);
+    } else if (cmd === "helper") helper(flag("--check"), flag("--check") ? rest[rest.indexOf("--check") + 1] : undefined);
     else if (cmd === "unlink") unlink(flag("--settings"));
     else if (cmd === "core-source") await coreSource();
     else if (cmd === "merlins") await merlins();
+    else if (cmd === "leftovers") await leftovers();
     else if (cmd === "claude-path") claudePath();
     else if (cmd === "begin") {
       if (rest[rest.indexOf("--installed") + 1] === undefined) fail("--installed needs a value.", 2);
       await begin(flag("--installed") ? rest[rest.indexOf("--installed") + 1] : undefined);
-    } else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog, catalog --rev 2 [--installed <file>|-], begin [--installed <file>|-], moves, helper, helper --check [<script>], core-source, merlins, claude-path, unlink [--settings]", 2);
+    } else fail("Use one of: link, link --wait, settings, settings --write, headers, status, catalog --rev 2 [--installed <file>|-], begin [--installed <file>|-], helper, helper --check [<script>], core-source, merlins, leftovers, claude-path, unlink [--settings]", 2);
   } catch (e) {
     fail(`Something went wrong: ${e.message}`);
   }

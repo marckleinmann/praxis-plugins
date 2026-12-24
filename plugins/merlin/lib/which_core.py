@@ -74,7 +74,7 @@ def _loads(copy):
 
 
 def _installed(name):
-    """{full name: its copies that can load} for each praxis source the plugin is installed from. None when
+    """{full name: its copies that can load} for each of our sources the plugin is installed from. None when
     Claude's list is there and cannot be read. A list that is not there names nothing."""
     path = _home('.claude', 'plugins', 'installed_plugins.json')
     if not os.path.lexists(path):
@@ -82,7 +82,7 @@ def _installed(name):
     plugins = _dict(_read(path)).get('plugins')
     if not isinstance(plugins, dict):
         return None
-    found = {k: [c for c in v if _loads(c)] for k, v in plugins.items() if k.startswith(name + '@praxis-') and isinstance(v, list)}
+    found = {k: [c for c in v if _loads(c)] for k, v in plugins.items() if k.startswith((name + '@praxis-', name + '@moxley-')) and isinstance(v, list)}
     return {k: v for k, v in found.items() if v}
 
 

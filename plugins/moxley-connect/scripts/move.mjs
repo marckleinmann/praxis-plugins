@@ -23,26 +23,25 @@
 // with the folder to run it in. A removal is printed only when nothing stops it.
 //
 // The other lines: STOP (do not go on), LOOK (a person has to look, no file can say), and plain facts.
-//
-// The old names are never written out here in one piece. The rename script makes the new connect plugin from this
-// folder and changes every whole old name it finds; both copies have to know both names.
 
 import { copyFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir, platform } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE_SOURCE, NEW_CORE, OLD_CORE, TWINS, helperRev, namesState, writeNames, writeOldAgain } from "./praxis-connect.mjs";
+import { CORE_SOURCE, NEW_CORE, OLD_CORE, OLD_SOURCE, TWINS, helperRev, namesState, writeNames, writeOldAgain } from "./moxley-connect.mjs";
 
 const WIN = platform() === "win32";
-const PAID = "praxis-construction";
-const OLD_CONNECT = ["praxis", "connect"].join("-");
+const PAID = "moxley-tools";
+const OLD_PAID = "praxis-construction";
+const OLD_LISTS = [OLD_PAID, OLD_SOURCE];         // where the old plugins come from; a moved computer has neither
+const OLD_CONNECT = "praxis-connect";
 const NEW_CONNECT = `${NEW_CORE}-connect`;
 const LEFTOVER = "takeoff";                       // an old paid plugin with no twin: its work is in the construction plugin
 const [CONSTRUCTION, BUILDER, CONTRACTOR, , TRAINING] = TWINS.map(([old]) => old);
 const TWIN = new Map([...TWINS, [OLD_CONNECT, NEW_CONNECT], [OLD_CORE, NEW_CORE]]);
 const OLD_NAMES = new Set([...TWIN.keys(), LEFTOVER]);
-const JOB_LABEL = ["com.praxis", TRAINING, "texts"].join(".");
+const JOB_LABEL = `com.praxis.${TRAINING}.texts`;
 /** The one order the old plugins go in: what leans on another goes before it. */
 export const ORDER = [BUILDER, CONTRACTOR, ...TWINS.map(([old]) => old).filter((n) => ![BUILDER, CONTRACTOR, CONSTRUCTION].includes(n)), LEFTOVER, CONSTRUCTION, OLD_CONNECT, OLD_CORE];
 
@@ -62,6 +61,8 @@ const readText = (path) => {
     return null;
   }
 };
+/** The paid tools and the free ones each have their own list. */
+const newList = (name) => ([NEW_CORE, NEW_CONNECT].includes(name) ? CORE_SOURCE : PAID);
 const isObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const nameOf = (id) => id.split("@")[0];
 const sourceOf = (id) => id.slice(nameOf(id).length + 1);
@@ -144,7 +145,7 @@ export function gather(listed, { home = homedir(), env = process.env, processes 
     const m = manifestOf(c.path);
     // A plugin of another maker may have no file of its own: its catalog entry says the rest. That is something to
     // look at. One of ours always has the file, so without it the copy is broken.
-    c.noFile = !m.ok && !sourceOf(c.id).startsWith("praxis-") && !isFolder(c) && !existsSync(join(c.path || "", ".claude-plugin", "plugin.json"));
+    c.noFile = !m.ok && !/^(praxis|moxley)-/.test(sourceOf(c.id)) && !isFolder(c) && !existsSync(join(c.path || "", ".claude-plugin", "plugin.json"));
     c.readable = m.ok;
     c.needs = m.needs;
     c.goneProject = !!c.project && !existsSync(c.project);
@@ -159,9 +160,9 @@ export function gather(listed, { home = homedir(), env = process.env, processes 
     for (const p of Array.isArray(m?.plugins) ? m.plugins : []) if (typeof p?.name === "string") synced.push(p.name);
   }
   // 6. The connect files.
-  const helper = readText(join(home, ".praxis", "praxis-connect.mjs"));
-  const newConnect = copies.find((c) => c.name === NEW_CONNECT && c.readable);
-  const theirs = newConnect ? readText(join(newConnect.path, "scripts", "praxis-connect.mjs")) : null;
+  const helper = readText(join(home, ".moxley", "moxley-connect.mjs"));
+  const newConnect = copies.find((c) => c.name === NEW_CONNECT && c.readable && sourceOf(c.id) === newList(NEW_CONNECT));
+  const theirs = newConnect ? readText(join(newConnect.path, "scripts", "moxley-connect.mjs")) : null;
   // 7. The texting job of the training plugin, on a Mac.
   const plist = join(env.TRAINING_LAUNCH_AGENTS || join(home, "Library", "LaunchAgents"), `${JOB_LABEL}.plist`);
   const training = env.TRAINING_STATE_DIR || join(home, `.${OLD_CORE}`, "training");
@@ -186,7 +187,8 @@ export function gather(listed, { home = homedir(), env = process.env, processes 
   }
   return {
     home, problems, copies, switches, synced, job, servers, sawRunning: !!running?.length, projects: projects.length,
-    connected: typeof readJson(join(home, ".praxis", "device.json"))?.secret === "string",
+    connected: [".moxley", ".praxis"].some((d) => typeof readJson(join(home, d, "device.json"))?.secret === "string"),
+    lists: OLD_LISTS.filter((n) => isObject(readJson(join(claude, "plugins", "known_marketplaces.json"))?.[n])),
     state: namesState(isObject(record?.plugins) ? record : { plugins: {} }),
     helper: helper === null ? null : { rev: helperRev(helper), same: theirs === null ? null : helper === theirs, theirs: theirs === null ? null : helperRev(theirs) },
   };
@@ -231,9 +233,9 @@ const noLoad = (c) => `${c.name} is installed and Claude does not load it: ${c.e
 export function switchLines(f) {
   const lines = [];
   for (const [old, fresh] of TWIN) {
-    const copy = f.copies.find((c) => c.name === fresh && !isFolder(c) && !isAccount(c));
+    const copy = f.copies.find((c) => c.name === fresh && !isFolder(c) && !isAccount(c) && sourceOf(c.id) === newList(fresh));
     if (!copy || !f.copies.some((c) => c.name === old)) continue;
-    const at = (name, scope, project) => f.switches.find((s) => s.scope === scope && (s.project || "") === (project || "") && nameOf(s.id) === name && !isAccount(s))?.on;
+    const at = (name, scope, project) => f.switches.find((s) => s.scope === scope && (s.project || "") === (project || "") && (name === fresh ? s.id === copy.id : nameOf(s.id) === name) && !isAccount(s))?.on;
     const user = at(old, "user") ?? true;
     if ((at(fresh, "user") ?? true) !== user) lines.push(`claude plugin ${user ? "enable" : "disable"} ${copy.id} --scope user`);
     for (const project of new Set(f.switches.filter((s) => s.project && nameOf(s.id) === old && !isAccount(s)).map((s) => s.project))) {
@@ -264,14 +266,15 @@ export function decide(f, step, target, expect = new Map(), withoutTwin = false)
   };
   const newReady = (old) => {
     const fresh = TWIN.get(old);
-    const good = of(fresh).filter((c) => c.readable && c.enabled !== false);
-    if (!of(fresh).length) stop.push(`${fresh} is not installed.`);
-    else if (!of(fresh).some((c) => c.readable)) stop.push(`${fresh} is installed, but its own file cannot be read, so it will not load.`);
+    const mine = of(fresh).filter((c) => sourceOf(c.id) === newList(fresh));
+    const good = mine.filter((c) => c.readable && c.enabled !== false);
+    if (!mine.length) stop.push(`${fresh} from ${newList(fresh)} is not installed.`);
+    else if (!mine.some((c) => c.readable)) stop.push(`${fresh} is installed, but its own file cannot be read, so it will not load.`);
     else if (good.length && !good.some(loads)) stop.push(noLoad(good[0]));
     else if (!good.length && of(old).some((c) => c.enabled !== false)) stop.push(`${fresh} is switched off, and ${old} is on.`);
   };
   const helperGood = () => {
-    if (!f.helper) stop.push("There is no helper copy in ~/.praxis. Run the helper command.");
+    if (!f.helper) stop.push("There is no helper copy in ~/.moxley. Run the helper command.");
     else if (f.helper.same === false) stop.push(`The helper copy is revision ${f.helper.rev} and not the script of ${NEW_CONNECT} (revision ${f.helper.theirs}). Run the helper command.`);
   };
   for (const [name, least] of expect) for (const c of of(name)) if (!atLeast(c.version, least)) stop.push(`${where(c)}: older than ${least}. Update it first.`);
@@ -324,12 +327,19 @@ export function decide(f, step, target, expect = new Map(), withoutTwin = false)
     if (!stop.length) for (const c of mine.filter((x) => !isFolder(x) && !isAccount(x))) run.push(inProject(c, `claude plugin uninstall ${c.id} --scope ${c.scope} --keep-data`));
   }
   if (step === "done") {
+    // For a few hours the old lists held new names too. Such a copy never gets another update.
+    for (const c of here.filter((x) => [...TWIN.values()].includes(x.name) && OLD_LISTS.includes(sourceOf(x.id)))) {
+      stop.push(`Still here from an old list: ${where(c)}.`);
+      run.push(inProject(c, `claude plugin uninstall ${c.id} --scope ${c.scope} --keep-data`));
+    }
     for (const c of here.filter((x) => OLD_NAMES.has(x.name) && !(isAccount(x) && x.enabled === false))) stop.push(`Still here: ${where(c)}.`);
     for (const c of needing(OLD_CORE).filter((x) => !OLD_NAMES.has(x.name))) stop.push(`${where(c)} needs ${OLD_CORE}, which is gone.`);
     bothFree();
     helperGood();
     if (f.job.on && f.job.names !== TWIN.get(TRAINING)) stop.push(`The texting job still runs from ${f.job.names || "an unknown plugin"}.`);
     for (const s of f.servers) if (OLD_NAMES.has(s.name)) stop.push(`Process ${s.pid} still runs from ${s.name}. Stop that process.`);
+    // Taking a list away takes its plugins away too, so a list goes only when nothing on this computer comes from it.
+    if (!stop.length) for (const n of f.lists) if (!f.copies.some((c) => sourceOf(c.id) === n)) run.push(`claude plugin marketplace remove ${n}`);
     const left = f.switches.filter((s) => OLD_NAMES.has(nameOf(s.id)));
     if (left.length) look.push(`${left.length} old switch ${left.length === 1 ? "line is" : "lines are"} left in the settings. They do nothing and stay: ${[...new Set(left.map((s) => s.id))].join(", ")}.`);
   }
@@ -421,14 +431,17 @@ export function back(dir) {
   writeOldAgain();
   const order = [...ORDER].reverse();
   const place = (p) => (order.includes(nameOf(p.id)) ? order.indexOf(nameOf(p.id)) : order.length);
-  const sources = new Set([CORE_SOURCE, PAID, ...s.plugins.map((p) => sourceOf(p.id))]);
+  const sources = new Set([OLD_SOURCE, OLD_PAID, ...s.plugins.map((p) => sourceOf(p.id))]);
+  // A list that was taken away is back in the settings now. Claude reads them only when it starts.
+  const known = readJson(join(homedir(), ".claude", "plugins", "known_marketplaces.json"));
+  const restart = OLD_LISTS.some((n) => !isObject(known?.[n]));
   const run = [...sources].map((x) => `claude plugin marketplace update ${x}`);
   for (const p of [...s.plugins].sort((a, b) => place(a) - place(b))) {
     if (nameOf(p.id) === LEFTOVER) continue;       // its work is in the construction plugin
     run.push(inProject(p, `claude plugin install ${p.id} --scope ${p.scope}`));
     if (p.enabled === false) run.push(inProject(p, `claude plugin disable ${p.id} --scope ${p.scope}`));
   }
-  return { done, failed, run };
+  return { done, failed, restart, run };
 }
 
 // ── main ─────────────────────────────────────────────────────────────────────
@@ -453,9 +466,10 @@ if (isMain) {
   try {
     if (cmd === "back") {
       if (!rest[0]) fail(USAGE);
-      const { done, failed, run } = back(rest[0]);
+      const { done, failed, restart, run } = back(rest[0]);
       for (const f of done) say(`Put back: ${f}`);
       for (const f of failed) say(`LOOK  Not put back: ${f}. The saved copy is in ${rest[0]}.`);
+      if (restart) say("LOOK  Claude no longer knows the old lists. Quit Claude fully, open it again and start a new chat before the lines below.");
       say("This computer is written down as being on the old names again. Now run these, in this order, with every other chat closed. One that says it is already installed is fine:");
       for (const l of run) say(`RUN   ${l}`);
       say(`Then start a new chat. The new plugins may stay installed: ${NEW_CORE} is quiet while ${OLD_CORE} runs this computer.`);

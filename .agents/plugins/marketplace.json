@@ -1,7 +1,7 @@
 {
   "name": "praxis-plugins",
   "interface": {
-    "displayName": "Moxley, formerly Merlin, by Praxis"
+    "displayName": "Merlin, by Praxis"
   },
   "plugins": [
     {

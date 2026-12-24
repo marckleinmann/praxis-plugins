@@ -1781,16 +1781,16 @@ def clean_samples(value):
 
 
 def same_plugin_other_praxis_source(bare, installed):
-    """The installed plugin named BARE from another Praxis marketplace (praxis-*), switched-on
+    """The installed plugin named BARE from another of our marketplaces (praxis-* or moxley-*), switched-on
     copies first, or None. A Mac that installs a plugin from its local source
     (merlin-marketing@praxis-plugins-local) still lights the add-on the list names under its
-    customer marketplace (merlin-marketing@praxis-construction). Marketplaces not named praxis-*
-    never count, so another vendor's plugin of the same name cannot light an add-on."""
+    customer marketplace (merlin-marketing@praxis-construction). Marketplaces with another
+    name never count, so another vendor's plugin of the same name cannot light an add-on."""
     if not bare:
         return None
     hits = [p for p in installed
             if p['name'].split('@', 1)[0] == bare and '@' in p['name']
-            and p['name'].split('@', 1)[1].startswith('praxis-')]
+            and p['name'].split('@', 1)[1].startswith(('praxis-', 'moxley-'))]
     hits.sort(key=lambda p: (not p['enabled'], p['name']))
     return hits[0] if hits else None
 

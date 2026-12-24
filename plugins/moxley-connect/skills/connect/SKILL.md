@@ -8,11 +8,11 @@ description: "Connects this computer to the person's Moxley account, so the paid
 
 # Connect this computer
 
-Links this computer to the person's Moxley account. The paid Moxley for Construction plugins only install and run on a connected computer. The work is done by one script that ships with this plugin, `<plugin-root>/scripts/praxis-connect.mjs`. Every command below runs it with `node`.
+Links this computer to the person's Moxley account. The paid Moxley for Construction plugins only install and run on a connected computer. The work is done by one script that ships with this plugin, `<plugin-root>/scripts/moxley-connect.mjs`. Every command below runs it with `node`.
 
 ## Never do these
 
-1. **Never run the `headers` command, and never open, print, copy or quote `~/.praxis/device.json`.** Both hold this computer's key. Claude Code calls `headers` by itself; a person never needs to see it.
+1. **Never run the `headers` command, and never open, print, copy or quote `~/.moxley/device.json`.** Both hold this computer's key. Claude Code calls `headers` by itself; a person never needs to see it.
 2. Never write to `~/.claude/settings.json` yourself. Only the script's `settings --write` writes it, and only after the person says yes in this chat.
 3. Never run `unlink` unless the person asked to disconnect this computer.
 
@@ -57,17 +57,18 @@ Links this computer to the person's Moxley account. The paid Moxley for Construc
 1. **Check first.** Run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" status
+   node "<plugin-root>/scripts/moxley-connect.mjs" status
    ```
 
    - It says connected, the account is active and the settings entry is in place: tell the person in one line that this computer is already connected, and to which account. Then go straight on to step 6 in the same reply.
    - Connected but the settings entry is missing: go to step 4.
+   - Connected, but the message after it says to connect this computer: it was taken off the account, so go on to step 2.
    - Not connected: go on to step 2. Its closing "Say: connect this computer." line is for someone checking on their own; you are already connecting, so ask the person to type nothing.
 
 2. **Get a code.** Run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" link
+   node "<plugin-root>/scripts/moxley-connect.mjs" link
    ```
 
    It prints three lines: `Code: <code>`, `Open: <address>` and a line about the 10 minutes.
@@ -103,7 +104,7 @@ Links this computer to the person's Moxley account. The paid Moxley for Construc
 3. **Check the approval.** When the person writes back (any reply, such as "done"), run this with a 10-minute time limit on the command. The code waits on this computer between messages, so nothing is lost:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" link --wait
+   node "<plugin-root>/scripts/moxley-connect.mjs" link --wait
    ```
 
    - "Connected": tell the person which account this computer is now linked to.
@@ -114,7 +115,7 @@ Links this computer to the person's Moxley account. The paid Moxley for Construc
 4. **Show the settings change, then ask.** Run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" settings
+   node "<plugin-root>/scripts/moxley-connect.mjs" settings
    ```
 
    Show the person the file path and the entry it prints, exactly as printed. Explain in one sentence: this tells Claude Code where the paid Moxley plugins come from, and a copy of the current settings is kept beside it. Ask: "Okay to add this to your Claude Code settings?"
@@ -122,7 +123,7 @@ Links this computer to the person's Moxley account. The paid Moxley for Construc
 5. **Write it only on a yes.** On a clear yes, run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" settings --write
+   node "<plugin-root>/scripts/moxley-connect.mjs" settings --write
    ```
 
    Then go straight on to step 6 in the same reply. Connecting is not finished here: the person still needs step 6's words, and nothing else tells them to quit Claude.
@@ -143,29 +144,30 @@ Links this computer to the person's Moxley account. The paid Moxley for Construc
 
 When they say "install my Moxley plugins", "install my Moxley tools", "update my Moxley tools", "update my Moxley plugins", "install Moxley for Construction" or "what Moxley tools do I have?". The product and its company each have an old and a new name: the same words with the other name in them mean the same. The same steps install the tools the first time and update them every time after, so a person runs this again for each new version.
 
-**First install or update.** In step 4, note whether a plugin whose name ends in `-for-construction`, from `praxis-construction`, is already in the list before anything is installed. If it is, this run is an update: every line you say calls it an update, never an install or a setup, and step 6 uses its update line. Never tell a computer that already has it to set it up.
+**First install or update.** In step 4, note whether a plugin whose name ends in `-for-construction`, from `moxley-tools`, is already in the list before anything is installed. If it is, this run is an update: every line you say calls it an update, never an install or a setup, and step 6 uses its update line. Never tell a computer that already has it to set it up.
 
 **Call each tool by its own name.** Take it from the plugin's name: `moxley-for-construction` is "Moxley for Construction". That holds in every line you say, the ones given word for word below too.
 
-This section never runs `headers` and never opens `~/.praxis/device.json`. "What Moxley tools do I have?" on its own runs only steps 1 and 5 below and installs nothing.
+This section never runs `headers` and never opens `~/.moxley/device.json`. "What Moxley tools do I have?" on its own runs only steps 1 and 5 below and installs nothing.
 
 1. **Check the connection.** Run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" status
+   node "<plugin-root>/scripts/moxley-connect.mjs" status
    ```
 
    If `node` is missing or older than v24, go to step 0 of the steps above.
 
    - Connected, the account is active and the settings entry is in place: go on to step 2.
    - Not connected, or connected with the settings entry missing: first write this one line to the person, as text, before any other command runs: "This computer is not fully connected to your Moxley account yet, so I'm doing that first." Then go to step 1 of the steps above in the same reply. Ask the person to type nothing: its "Say: connect this computer." line does not apply here.
-   - Connected, but it prints a message about the account instead of "Account active": go to step 7 below.
+   - Connected, but the message after it says to connect this computer: it was taken off the account. Tell the person in one line, then go to step 2 of the steps above in the same reply.
+   - Connected, but it prints any other message about the account instead of "Account active": go to step 7 below.
    - It could not reach Moxley: say so in one line, and ask them to say the same words again once the internet is back. Stop.
 
    Then check that Claude's own command works on this computer, because every step below runs it. Run `claude --version`. If it prints a version, go on to step 2. Only if it fails (for example "claude is not recognized" on Windows, or "command not found" on a Mac), run:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" claude-path
+   node "<plugin-root>/scripts/moxley-connect.mjs" claude-path
    ```
 
    - "is ready": the command is there, so the failure was something else. Show the person what `claude --version` printed, in plain words, and stop.
@@ -180,17 +182,17 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
 
      Then they quit and reopen Claude, start a new chat in the same folder, and say the same words again. Stop.
 
-2. **Check Moxley's own source.** Always before the list: what this computer already has decides which tools it is offered. Every paid tool needs Moxley from the `praxis-plugins` source. A computer whose Moxley came from the person's claude.ai account can lack that source, and then each paid tool installs but fails to load. Run:
+2. **Check Moxley's own source.** Always before the list: what this computer already has decides which tools it is offered. Every paid tool needs Moxley from the `moxley-plugins` source. A computer whose Moxley came from the person's claude.ai account can lack that source, and then each paid tool installs but fails to load. Run:
 
    ```bash
-   claude plugin marketplace list --json | node "<plugin-root>/scripts/praxis-connect.mjs" core-source
+   claude plugin marketplace list --json | node "<plugin-root>/scripts/moxley-connect.mjs" core-source
    ```
 
    - "is in place": go on to the Moxley check below.
    - "is missing": install nothing yet. Show the person this command, exactly as the script printed it, and explain in one sentence: the paid tools are built on Moxley, and this tells Claude where Moxley comes from. Ask: "Okay to add Moxley's source to Claude?"
 
      ```bash
-     claude plugin marketplace add marckleinmann/praxis-plugins
+     claude plugin marketplace add MoxleyAI/moxley-plugins
      ```
 
      On a clear yes, run it. On anything else, stop and tell them they can say the same words again whenever they are ready. Never guess or change the source address.
@@ -198,17 +200,17 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
    Then check Moxley itself:
 
    ```bash
-   claude plugin list --json | node "<plugin-root>/scripts/praxis-connect.mjs" merlins
+   claude plugin list --json | node "<plugin-root>/scripts/moxley-connect.mjs" merlins
    ```
 
-   - It says one from `praxis-plugins` is not installed: run the `claude plugin install` command it prints. This is part of the same yes, because it installs from the source the person just agreed to. Run the check again; if it still says so, show what the install printed and stop.
+   - It says one from `moxley-plugins` is not installed: run each `claude plugin install` command it prints, one at a time. This is part of the same yes, because it installs from the source the person just agreed to. Run the check again; if it still says so, show what the install printed and stop.
    - It says a copy is installed: go on to the update below.
    - It says there are two or more copies of one name: go on to the update below, and in step 5 tell the person in one line which copies are there, by where each came from. Change nothing about them: turning off the claude.ai copy is an account-wide switch that can stop it on their other computers.
 
    Then bring what is here up to date from the same source. This is part of the same yes:
 
    ```bash
-   claude plugin marketplace update praxis-plugins
+   claude plugin marketplace update moxley-plugins
    ```
 
    Then run each command the check printed after "Update it with:", one at a time. Each prints either the new version or that it is already the latest; both are fine. If one fails, keep going and say which in step 5.
@@ -216,7 +218,7 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
 3. **Read what this account may install.** Run:
 
    ```bash
-   claude plugin list --json | node "<plugin-root>/scripts/praxis-connect.mjs" catalog --rev 2 --installed -
+   claude plugin list --json | node "<plugin-root>/scripts/moxley-connect.mjs" catalog --rev 2 --installed -
    ```
 
    It prints one line per tool with what to do: `install <name> <version>`, `update <name> <version>` or `skip <name>: <why>`, such as `install moxley-for-construction 1.9.0`. It never prints the key. **A `skip` line is not for this computer:** never install or update that name, and say nothing about it. If it prints a sentence instead:
@@ -229,48 +231,56 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
    With install or update lines in hand, make sure the small file Claude reads the paid list through is this version's:
 
    ```bash
-   node "<plugin-root>/scripts/praxis-connect.mjs" helper
+   node "<plugin-root>/scripts/moxley-connect.mjs" helper
    ```
 
    The same as this script, or newer and left as it is: go on. It could not be written: say what it printed and stop. Then bring Claude's own copy of the list up to date:
 
    ```bash
-   claude plugin marketplace update praxis-construction
+   claude plugin marketplace update moxley-tools
    ```
 
-   If that says `praxis-construction` is not known, Claude has not been restarted since this computer was connected. Say step 6 of the steps above, word for word, and stop.
+   If that says `moxley-tools` is not known, Claude has not been restarted since this computer was connected. Say step 6 of the steps above, word for word, and stop.
 
    **Move the free plugin first.** Only when the list step above says so. Installing the tools was the person's request, and this is part of it, so ask nothing. Run these one at a time, and if one fails, show what it printed and stop:
 
    ```bash
-   claude plugin marketplace update praxis-plugins
-   claude plugin install moxley@praxis-plugins
-   claude plugin install moxley-connect@praxis-plugins
+   claude plugin marketplace update moxley-plugins
+   claude plugin install moxley@moxley-plugins
+   claude plugin install moxley-connect@moxley-plugins
    ```
 
    Then:
 
    ```bash
-   claude plugin list --json | node "<plugin-root>/scripts/praxis-connect.mjs" begin --installed -
+   claude plugin list --json | node "<plugin-root>/scripts/moxley-connect.mjs" begin --installed -
    ```
 
    It says this computer now takes the paid tools under their new names: go back to the top of this step. Anything else: say it and stop. The plugin with the old name stays for now. It shows its own way out in a later chat, so say nothing about it and never remove it here.
 
-4. **Install or update each one.** First run `claude plugin list`. Note whether it already shows a plugin whose name ends in `-for-construction` from `praxis-construction`: if it does, this run is an update. If it shows `takeoff` from `praxis-construction`, run `claude plugin uninstall takeoff@praxis-construction`, because takeoff is now part of the construction tool. Never install `takeoff`, even when step 3 lists it. Then, for each other name with an `install` or `update` line in step 3, starting with the one that ends in `-for-construction`:
+4. **Install or update each one.** First run `claude plugin list`. Note whether it already shows a plugin whose name ends in `-for-construction` from `moxley-tools`: if it does, this run is an update. Then, for each name with an `install` or `update` line in step 3, starting with the one that ends in `-for-construction`:
 
    - Not in the list yet: install it.
 
      ```bash
-     claude plugin install <name>@praxis-construction
+     claude plugin install <name>@moxley-tools
      ```
 
-   - Already in the list from `praxis-construction`: update it. `claude plugin install` does not update a tool that is already installed; it only says a newer version exists.
+   - Already in the list from `moxley-tools`: update it. `claude plugin install` does not update a tool that is already installed; it only says a newer version exists.
 
      ```bash
-     claude plugin update <name>@praxis-construction
+     claude plugin update <name>@moxley-tools
      ```
 
-5. **Check the list yourself.** Run `claude plugin list` and read it. Say what is installed from `praxis-construction`, by its plain name and version: "Moxley for Construction 1.9.0 is installed." On an update, say it as an update: "Moxley for Construction is updated to 1.9.0." A line such as "1 failed" during a step is normal when the step then finishes; mention it only if the person saw one. **A tool the list marks as failed to load is not installed:** never report it as working. Say which one in plain words and that it could not start, then run step 2's two checks again and act on what they print. If a tool with an `install` or `update` line in step 3 is not in the list, say which one, in plain words, and show the message its install printed. For "what Moxley tools do I have?" alone, stop here; if nothing from Moxley is installed, say so in one line and that "install my Moxley plugins" installs it.
+   Then, once, whatever was installed or updated:
+
+   ```bash
+   claude plugin list --json | node "<plugin-root>/scripts/moxley-connect.mjs" leftovers
+   ```
+
+   "Nothing is left" is the usual answer. Run each command it prints after "Remove it with:". It takes away an earlier copy of a tool that is installed a second time from Moxley's present list, and it is part of the same request. Say nothing about it, unless one fails.
+
+5. **Check the list yourself.** Run `claude plugin list` and read it. Say what is installed from `moxley-tools`, by its plain name and version: "Moxley for Construction 1.9.0 is installed." Leave out what follows a dash in a version: say 1.9.0, never "1.9.0-08f14b7c7f39". On an update, say it as an update: "Moxley for Construction is updated to 1.9.0." A line such as "1 failed" during a step is normal when the step then finishes; mention it only if the person saw one. **A tool the list marks as failed to load is not installed:** never report it as working. Say which one in plain words and that it could not start, then run step 2's two checks again and act on what they print. If a tool with an `install` or `update` line in step 3 is not in the list, say which one, in plain words, and show the message its install printed. For "what Moxley tools do I have?" alone, stop here; if nothing from Moxley is installed, say so in one line and that "install my Moxley plugins" installs it.
 
 6. **Finish.** End the reply on the person's exact next move, word for word, and nothing after it.
 
@@ -289,10 +299,10 @@ This section never runs `headers` and never opens `~/.praxis/device.json`. "What
 ## Checking or disconnecting
 
 - **"Is this computer connected?"** Run `status` (the command in step 1) and report what it says in plain words. Then stop: this check connects nothing and installs nothing.
-- **"Disconnect this computer."** First show what will happen: the key on this computer is deleted, and the Moxley entry comes out of Claude's settings file (`~/.claude/settings.json` on a Mac, `C:\Users\<your name>\.claude\settings.json` on Windows). Ask for a yes. On yes, run:
+- **"Disconnect this computer."** First show what will happen: the key on this computer is deleted, also for any Merlin tool that is still here, and the Moxley entry comes out of Claude's settings file (`~/.claude/settings.json` on a Mac, `C:\Users\<your name>\.claude\settings.json` on Windows). Ask for a yes. On yes, run:
 
   ```bash
-  node "<plugin-root>/scripts/praxis-connect.mjs" unlink --settings
+  node "<plugin-root>/scripts/moxley-connect.mjs" unlink --settings
   ```
 
   Then tell them to open https://fieldapp.moxleyai.com/connect in Chrome (Moxley's sign-in blocks the Claude browser) and press **Remove** next to this computer, so the account's list matches.
@@ -310,10 +320,18 @@ When they say "update Moxley", "update Moxley to the latest version" or "update 
 3. **Update.** Run:
 
    ```bash
-   claude plugin marketplace update praxis-plugins
+   claude plugin marketplace update moxley-plugins
    ```
 
    Then run each command the second check printed after "Update it with:". If the update of a connect plugin fails, go on. If any other line fails, show its message in plain words, say it was not updated, and stop.
+
+   Then, once:
+
+   ```bash
+   claude plugin list --json | node "<plugin-root>/scripts/moxley-connect.mjs" leftovers
+   ```
+
+   Run each command it prints after "Remove it with:". It takes away an earlier copy of a plugin that is here a second time from Moxley's present list. Say nothing about it, unless one fails.
 
 4. **Check it, then finish.** Run `claude plugin list` and read the version of the plugin that was updated. When two were, say one line for each. Say only what the list shows, never what the update command promised. End the reply on one of these, word for word, with the real version in place of `<version>`:
 
